@@ -178,7 +178,7 @@ static void present(unsigned *page, unsigned line, const unsigned *c) {
         for (int y = 0; y < H; ++y) {
             const unsigned *s = c + y * W;
             unsigned *d = page + (H - 1 - y);
-            for (int x = x0; x < x1; ++x) d[x * line] = s[x];
+            for (int x = x0; x < x1; ++x) d[x * line] = s[x] | 0xff000000u; /* opaque: the panel honours alpha */
         }
     }
 }

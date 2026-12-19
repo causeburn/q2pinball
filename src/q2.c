@@ -54,6 +54,14 @@ long snd_pcm_writei(void *, const void *, unsigned long);
 #define W GW
 #define H GH
 
+static void logf_(const char *text) { /* /tmp/q2pinball.log, for troubleshooting */
+    int fd = open("/tmp/q2pinball.log", O_WRONLY | O_CREAT | 0x8 /* O_APPEND */ | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    int n = 0;
+    while (text[n]) ++n;
+    write(fd, text, (unsigned)n);
+    close(fd);
+}
 static long long now_us(void) {
     struct timespec t;
     clock_gettime(1, &t);
@@ -128,8 +136,16 @@ static void sound_open(const char *dev) {
     if (err) { snd_pcm_close(au.pcm), au.pcm = 0; return; }
     if (jack && (au.dac = open(DAC, O_RDWR | O_CLOEXEC)) >= 0) ioctl(au.dac, DAC_PCM, &off), ioctl(au.dac, DAC_MUTE, &off);
 }
+static const char *sound_dev;
 static void *sound_thread(void *unused) {
     (void)unused;
+    sound_open(sound_dev);
+    {
+        char m[96];
+        snprintf(m, sizeof m, "sound %s: %s\n", sound_dev, au.pcm ? "open" : "failed");
+        logf_(m);
+    }
+    if (!au.pcm) return 0;
     struct sched_param sp = { 40 };
     pthread_setschedparam(pthread_self(), 1, &sp); /* SCHED_FIFO */
     static short buf[2 * CHUNK];
@@ -187,10 +203,17 @@ int main(int argc, char **argv) {
 #define ioctl_pan() ioctl(fb, FBIOPAN_DISPLAY, var)
 #endif
     unsigned line = fix[11] / 4, y0 = var[5], back = y0 ? 0 : W;
-    if (var[0] != H || var[1] != W || var[3] < 2 * W || var[6] != 32 || var[8] != 16 || line < H || 2 * W * line * 4 > fix[5])
-        return 1;
+    {
+        char m[160];
+        snprintf(m, sizeof m, "start: fb %ux%u virt %ux%u bpp %u red@%u line %u mem %u args %d %s %s\n", var[0], var[1], var[2],
+                 var[3], var[6], var[8], fix[11], fix[5], argc, argc > 1 ? argv[1] : "-", argc > 2 ? argv[2] : "-");
+        logf_(m);
+    }
+    if (var[0] != H || var[1] != W || var[6] != 32 || line < H) { logf_("unexpected screen\n"); return 1; }
+    int pages = var[3] >= 2 * W && 2 * W * line * 4 <= fix[5] ? 2 : 1; /* one page: draw in place */
+    if (pages == 1) back = 0;
     unsigned *mem = mmap(0, fix[5], 3, 1, fb, 0);
-    if (mem == (void *)-1) return 1;
+    if (mem == (void *)-1) { logf_("mmap failed\n"); return 1; }
 
     struct { unsigned short family; char path[108]; } addr = { 1, INPUT_SOCK };
     int sock = socket(1, 1, 0); /* AF_UNIX, SOCK_DGRAM in MIPS numbering */
@@ -221,8 +244,8 @@ int main(int argc, char **argv) {
     unsigned long th = 0;
     if (argc > 1 && strcmp(argv[1], "-")) {
         game_set_gain(argc > 2 ? argv[2] : 0);
-        sound_open(argv[1]);
-        if (au.pcm) pthread_create(&th, 0, sound_thread, 0);
+        sound_dev = argv[1];
+        pthread_create(&th, 0, sound_thread, 0); /* opens the output itself: the screen never waits for it */
     }
     unlink(VOLUME_FILE);
     volume_file("?");
@@ -258,7 +281,7 @@ int main(int argc, char **argv) {
         long long f0 = now_us();
         ioctl_pan();
         long long f1 = now_us();
-        back = back ? 0 : W;
+        if (pages == 2) back = back ? 0 : W;
         if (synced && probe < 30) {
             if (f1 - f0 > 2000) ++waited;
             if (++probe == 30 && waited < 3) synced = 0, next = now_us() + period;

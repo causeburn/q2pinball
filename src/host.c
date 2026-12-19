@@ -1,0 +1,177 @@
+/* The PC test harness: never shipped. Plays the game with a bot at the flippers and writes chosen
+ * frames as PPM, or plays many games and reports how fast the score comes.
+ * Usage: host shots OUTDIR | host stats GAMES | host sound OUT.raw */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "game.h"
+
+static char *dir = ".";
+static unsigned hv[64], hn[64], hsum[64];
+static double bonus_sum;
+void host_bonus(unsigned p) { bonus_sum += p; }
+void host_award(unsigned p) {
+    for (int i = 0; i < 64; ++i) if (hv[i] == p || !hn[i]) { hv[i] = p, ++hn[i], hsum[i] += p; return; }
+}
+static void shot(const char *name, int debug) {
+    const unsigned *c = game_render();
+    if (debug) game_debug_shapes(), c = game_render(), game_debug_shapes();
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "P6\n%d %d\n255\n", GW, GH);
+    for (int i = 0; i < GW * GH; ++i) {
+        unsigned char rgb[3] = { (unsigned char)(c[i] >> 16), (unsigned char)(c[i] >> 8), (unsigned char)c[i] };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+static void run(int n, int bot) {
+    for (int i = 0; i < n; ++i) {
+        if (bot) game_bot();
+        game_step();
+    }
+}
+static void key(int code, int down) {
+    char m[16];
+    snprintf(m, sizeof m, "k %c %d", down ? 'd' : 'u', code);
+    game_input(m);
+}
+
+int main(int argc, char **argv) {
+    const char *mode = argc > 1 ? argv[1] : "shots";
+    if (!strcmp(mode, "stats")) {
+        int games = argc > 2 ? atoi(argv[2]) : 20;
+        double total_s = 0, total_pts = 0, gate_s = 0;
+        int gates = 0;
+        for (int k = 0; k < games; ++k) {
+            game_init(0, 1000 + k);
+            run(40, 0);
+            key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+            int frames = 0, seen_gate = 0;
+            while (game_state_id() == 1 && frames < 60 * 60 * 40) {
+                game_bot();
+                game_step();
+                ++frames;
+                if (!seen_gate && game_score() >= 100000) seen_gate = 1, gate_s += game_play_seconds(), ++gates;
+            }
+            printf("game %2d: %7u points in %5.0f s of play (%.0f a minute)%s\n", k, game_score(), game_play_seconds(),
+                   game_score() / (game_play_seconds() / 60), seen_gate ? ", reached the gate" : "");
+            total_s += game_play_seconds(), total_pts += game_score();
+        }
+        for (int i = 0; i < 64 && hn[i]; ++i) printf("  %6u x %6u = %8u (%.0f%%)\n", hv[i], hn[i], hsum[i], 100.0 * hsum[i] / total_pts);
+        printf("  end-of-ball bonus %.0f (%.0f%%)\n", bonus_sum, 100 * bonus_sum / total_pts);
+        printf("average: %.0f points a minute; 100,000 takes about %.1f minutes; %d of %d games reached it",
+               total_pts / (total_s / 60), 100000 / (total_pts / (total_s / 60)), gates, games);
+        if (gates) printf(" (after %.1f min on average)", gate_s / gates / 60);
+        printf("\n");
+        return 0;
+    }
+    if (!strcmp(mode, "trace")) {
+        game_init(0, argc > 2 ? atoi(argv[2]) : 7);
+        run(40, 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        int n = argc > 3 ? atoi(argv[3]) : 900;
+        for (int f = 0; f < n; ++f) {
+            game_bot(), game_step();
+            float b[4];
+            if (f % 5 == 0)
+                for (int i = 0; i < 4; ++i)
+                    if (game_ball(i, b)) printf("%4d b%d %6.1f %6.1f  v %6.0f %6.0f  score %u\n", f, i, b[0], b[1], b[2], b[3], game_score());
+        }
+        return 0;
+    }
+    if (!strcmp(mode, "gif")) { /* frames for an animation: host gif OUTDIR FRAMES STEP SEED */
+        dir = argv[2];
+        int n = atoi(argv[3]), step = atoi(argv[4]);
+        game_init(0, argc > 5 ? atoi(argv[5]) : 7);
+        run(40, 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        for (int i = 0; i < n; ++i) {
+            run(step, 1);
+            char nm[32];
+            snprintf(nm, sizeof nm, "f%04d", i);
+            shot(nm, 0);
+        }
+        return 0;
+    }
+    if (!strcmp(mode, "sound")) {
+        static short buf[2 * 48000];
+        FILE *mf = fopen("build/music.raw", "rb");
+        static short music[2 * 24000 * 40];
+        int n = mf ? (int)fread(music, 4, 24000 * 40, mf) : 0;
+        if (mf) fclose(mf);
+        game_set_music(music, n);
+        game_init(0, 5);
+        FILE *o = fopen(argc > 2 ? argv[2] : "build/sound.raw", "wb");
+        for (int s = 0; s < 12; ++s) {
+            if (s == 1) key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+            for (int f = 0; f < 60; ++f) game_bot(), game_step();
+            game_mix(buf, 48000);
+            fwrite(buf, 4, 48000, o);
+        }
+        fclose(o);
+        return 0;
+    }
+    dir = argc > 2 ? argv[2] : ".";
+    game_init(0, 12345);
+    run(40, 0);
+    shot("01_title", 0);
+    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    run(10, 0);
+    shot("02_ready", 0);
+    shot("03_shapes", 1);
+    key(KEY_PLAY, 1);
+    run(50, 0);
+    shot("04_pull", 0);
+    key(KEY_PLAY, 0);
+    run(12, 0);
+    shot("05_launch", 0);
+    run(30, 0);
+    shot("06_top", 0);
+    key(KEY_PREV, 1), key(KEY_NEXT, 1);
+    run(6, 0);
+    shot("07_flippers_up", 0);
+    key(KEY_PREV, 0), key(KEY_NEXT, 0);
+    for (int i = 0; i < 8; ++i) {
+        run(150, 1);
+        char n[32];
+        snprintf(n, sizeof n, "1%d_play", i);
+        shot(n, 0);
+    }
+    game_cheat(3, 30 * 60);
+    run(30, 1);
+    shot("20_gate_open", 0);
+    game_cheat(3, 8 * 60);
+    run(20, 1);
+    shot("21_gate_last10", 0);
+    game_cheat(5, 0);
+    run(5, 1);
+    shot("22_jaw", 0);
+    game_cheat(4, 90);
+    run(2, 0);
+    shot("23_laugh", 0);
+    game_cheat(2, 3); /* thanks */
+    run(60, 0);
+    shot("30_thanks", 0);
+    game_cheat(2, 2); /* game over */
+    run(60, 0);
+    shot("31_over", 0);
+    game_init(0, 3);
+    run(40, 0);
+    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    game_cheat(0, 160000);
+    game_cheat(2, 4); /* initials */
+    game_input("w -45");
+    key(KEY_CENTRE, 1), key(KEY_CENTRE, 0);
+    run(10, 0);
+    shot("32_initials", 0);
+    game_init(0, 4);
+    run(40, 0);
+    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    run(60, 1);
+    key(KEY_RETURN, 1);
+    run(40, 0);
+    shot("33_paused", 0);
+    return 0;
+}

@@ -23,12 +23,6 @@ SOFTWARE.
 ---------------------------------------------------------------------------
 Third-party work used in Airhead!
 
-* Game mechanics ported from "Hopper" by OBONO
-  https://github.com/obono/ArduboyWorks/tree/master/hopper
-  MIT License, Copyright (c) 2016-2026 OBONO
-
 * Q2 start-up, system-call stub and framebuffer/input handling adapted from
   "Buddy" (q2-fidget) by Diamond Bond, https://github.com/DiamondBond/q2-fidget
   MIT License, Copyright (c) 2026 Diamond Bond
-
-* Pixuf font by erytau (https://erytau.itch.io/pixuf), CC BY 4.0

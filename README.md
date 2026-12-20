@@ -36,13 +36,15 @@ Score **100,000 points** and the gate at the top of the table unlocks for **30 s
 10. **Kickbacks**: save a ball from draining down the side lanes.
 11. **Flippers**
 12. **Plunger**: hold Play/Pause to pull it back, let go to fire.
+13. **Skull drop target**: knock it down for points. It pops back up a few seconds later.
 
 ## Controls
 
 - **Prev / Next**: left / right flipper
 - **Play/Pause**: hold to pull the plunger back, release to fire (longer hold, harder shot). Also starts a game.
 - **Centre**: nudge the table. More than 3 nudges in 10 seconds is a TILT.
-- **Wheel**: volume (and letters when entering initials)
+- **Tap Return**: pause. The wheel changes the volume on the pause screen. Tap Return or press Play to resume.
+- **Wheel**: volume (only while paused), and letters when entering initials
 - **Hold Return** (about a second): quit, on any screen.
 
 ## Install

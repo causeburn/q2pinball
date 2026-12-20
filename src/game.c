@@ -845,6 +845,13 @@ static int ball_substep(ball_t *b) {
         touched = 1;
     }
     if (bk >= 0) {
+        /* a little randomness in every real bounce (about 2 degrees, 2% speed), so the ball can't
+         * settle into a loop that repeats the same shots over and over */
+        if (best > 40 && bk != K_ONEWAY) {
+            float a = frnd(-0.035f, 0.035f), k = frnd(0.98f, 1.02f), c = fcos(a), sn = fsin(a);
+            float vx = b->vx, vy = b->vy;
+            b->vx = (vx * c - vy * sn) * k, b->vy = (vx * sn + vy * c) * k;
+        }
         hit(bk, bid, best, b);
         if (best > 40) b->quiet = 0, b->dist = 0, b->rolled = 0;
     }

@@ -59,7 +59,7 @@ for st in ('closed', 'open'):
     lamps = [('CUP3', (127, 40, 166, 82)), ('CUP5', (192, 40, 231, 82))]
     lamps += [('LOCK%d' % k, (int(x - 5), 155, int(x + 6), 168)) for k, x in enumerate((171, 179, 187))]
     lamps += [('LANE%d' % k, box(x, 118, 10)) for k, x in enumerate((154, 204))]
-    lamps += [('STAR%d' % k, box(x, y, 14)) for k, (x, y) in enumerate(((179, 218),))]
+    lamps += [('STAR%d' % k, box(x, y, 14)) for k, (x, y) in enumerate(((179, 208),))]
     lamps += [('KICK%d' % k, box(x, 252, 10)) for k, x in enumerate((90.5, 267.5))]
     lamps += [('HLOCK%d' % k, box(x, 95, 7)) for k, x in enumerate((27, 41, 55))]
     lamps += [('HTILT%d' % k, box(x, 231, 5)) for k, x in enumerate((31, 41, 51))]

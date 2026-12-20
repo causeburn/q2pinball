@@ -397,6 +397,15 @@ def bone_seg(p0, p1, w=2.6):
 # left wall notch (the board pinches in on the left like the reference)
 notch = [(84, 150), (92, 160), (104, 168), (108, 178), (104, 190), (92, 198), (84, 206)]
 comp(poly(notch + [(78, 206), (78, 150)]) * pmask, (28, 22, 40))
+# a red inverted cross in the ledge's hollow (background only, steady glow)
+if os.environ.get('NOCROSS', '0') != '1':
+    CR = float(os.environ.get('CROSS', '0.6'))
+    cx_, cy_ = 92.5, 177
+    xm = mask(lambda d, s: (d.rectangle(s(cx_ - 1.3, cy_ - 10.5, cx_ + 1.3, cy_ + 10.5), fill=255),
+                            d.rectangle(s(cx_ - 5, cy_ + 3, cx_ + 5, cy_ + 5.6), fill=255)))
+    add_glow(xm, (255, 20, 10), 4, 0.5 + 1.6 * CR)
+    comp(xm, C((120, 8, 10)) * (1 - CR) + C((255, 60, 40)) * CR)
+    if CR > 0.5: add_glow(xm, (255, 160, 120), 1.2, (CR - 0.5) * 1.2)
 for i in range(len(notch) - 1):
     bone_seg(notch[i], notch[i + 1])
 # little skull on the point of the ledge
@@ -609,10 +618,13 @@ if os.environ.get('NOKICK', '0') != '1':   # the game draws the turning kicker i
 kickhole(250, 194, "EXTRA")
 post(246, 208)
 # "adds bonus" lanes
+MIDUP = int(os.environ.get('MIDUP', '8'))   # the middle lane sits higher, clear of the star under it
 for x in (146, 179, 212):
-    arrow(x, 184, (255, 255, 255), True, 3, math.pi)
-    sl = mask(lambda d, s: d.rounded_rectangle(s(x - 2, 189, x + 2, 205), radius=2 * SS, fill=255))
-    comp(sl, (20, 10, 10)); comp(mask(lambda d, s: d.rectangle(s(x - 0.8, 191, x + 0.8, 203), fill=255)), (255, 200, 60))
+    up = MIDUP if x == 179 else 0
+    cut = int(os.environ.get('MIDCUT', '5')) if x == 179 else 0   # the middle lane is a little shorter
+    arrow(x, 184 - up, (255, 255, 255), True, 3, math.pi)
+    sl = mask(lambda d, s: d.rounded_rectangle(s(x - 2, 189 - up, x + 2, 205 - up - cut), radius=2 * SS, fill=255))
+    comp(sl, (20, 10, 10)); comp(mask(lambda d, s: d.rectangle(s(x - 0.8, 191 - up, x + 0.8, 203 - up - cut), fill=255)), (255, 200, 60))
     add_glow(sl, (255, 170, 40), 2, 0.4)
 # pentagram star rollovers
 def star(x, y, on=True):
@@ -626,7 +638,7 @@ def star(x, y, on=True):
         pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
     st = poly(pts); comp(st, (255, 170, 20) if on else (150, 110, 60))
     if on: add_glow(st, (255, 150, 20), 3, 0.9)
-star(179, 218, LV(False))
+star(179, int(os.environ.get('STARY', '208')), LV(False))
 # two short line bumpers (red rubber between chrome posts) where the side stars were
 def line_bumper(p0, p1, lit=False):
     a = line([p0, p1], 3.4); shadow(a, (1, 2), 1.4, 0.7)

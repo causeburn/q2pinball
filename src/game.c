@@ -218,10 +218,11 @@ static void build_table(void) {
     static const float notch[] = { 84, 150, 92, 160, 104, 168, 108, 178, 104, 190, 92, 198, 84, 206 };
     poly(notch, 7, 0, 2.6f, K_LEDGE, 0);
     /* the gate: only its lower part is solid, so the ball rolls over the top of the picture */
-    static const float gate_l[] = { 166, 48, 166, 40, 170, 37, 179, 37 };
-    static const float gate_r[] = { 192, 48, 192, 40, 188, 37, 179, 37 };
-    poly(gate_l, 4, 0, 1, K_GATE, 0);
-    poly(gate_r, 4, 0, 1, K_GATE, 0);
+    /* its top is a low roof, so a ball can't come to rest on it */
+    static const float gate_l[] = { 166, 48, 166, 42, 179, 35 };
+    static const float gate_r[] = { 192, 48, 192, 42, 179, 35 };
+    poly(gate_l, 3, 0, 1, K_GATE, 0);
+    poly(gate_r, 3, 0, 1, K_GATE, 0);
     seg(166, 48, 171, 48, 1, K_GATE, 0);
     seg(187, 48, 192, 48, 1, K_GATE, 0);
     door_seg = nseg;
@@ -242,7 +243,7 @@ static void build_table(void) {
     seg(0, 0, 1, 1, 2.8f, K_KICKER, 0);
     place_kicker();
     /* the middle star: a small solid bumper */
-    circ(179, 218, 7, K_BUMPER, B_STAR);
+    circ(179, 208, 7, K_BUMPER, B_STAR);
     /* two short line bumpers */
     seg(131, 232, 124, 244, 2.4f, K_SLING, 0);
     seg(227, 232, 234, 244, 2.4f, K_SLING, 1);
@@ -740,7 +741,7 @@ static void lock_ball(ball_t *b) {
 enum { T_LANE0, T_LANE1, T_BL0, T_BL1, T_BL2, T_STAR0, T_STAR1, T_STAR2, T_SPECIAL, TRIGS };
 static const float TRIG[TRIGS][4] = {
     { 143, 124, 157, 144 }, { 201, 124, 215, 144 },
-    { 143, 189, 149, 205 }, { 176, 189, 182, 205 }, { 209, 189, 215, 205 },
+    { 143, 189, 149, 205 }, { 176, 181, 182, 192 }, { 209, 189, 215, 205 },
     { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, /* the stars are gone or solid now */
     { 168, 71, 190, 93 },
 };
@@ -833,7 +834,7 @@ static int ball_substep(ball_t *b) {
         }
         float e = c->kind == K_POST ? 0.6f : c->kind == K_BUMPER ? 0.5f : 0.4f;
         if ((im = collide_circ(b, c, e, &nx, &ny)) < 0) continue;
-        if (c->kind == K_BUMPER && !g.tilted) kick(b, nx, ny, 340);
+        if (c->kind == K_BUMPER && !g.tilted) kick(b, nx, ny, c->id == B_STAR ? 170 : 340); /* the star kicks half as hard */
         if (im > best) best = im, bk = c->kind, bid = c->id, hit_ny = ny;
     }
     int touched = 0;
@@ -1382,7 +1383,7 @@ static void draw_table(void) {
     /* the turning bone kicker */
     blit_spr(S_KICK00 + ((int)(kick_ang * KICK_FRAMES / (2 * PI) + 0.5f) % KICK_FRAMES), 0, 0, 256, 0);
     /* bumpers flash when hit */
-    static const float BX[BUMPERS] = { 113, 117, 243, 179 }, BY[BUMPERS] = { 47, 117, 98, 218 }, BRR[BUMPERS] = { 20, 14, 16, 11 };
+    static const float BX[BUMPERS] = { 113, 117, 243, 179 }, BY[BUMPERS] = { 47, 117, 98, 208 }, BRR[BUMPERS] = { 20, 14, 16, 11 };
     for (int k = 0; k < BUMPERS; ++k) if (g.hit_flash[k]) glow(BX[k], BY[k], BRR[k], k == 1 ? 0x60d0ff : 0xff6030, g.hit_flash[k] * 18);
     /* the red line bumpers light up when hit */
     for (int k = 0; k < 2; ++k)

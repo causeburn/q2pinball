@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
     }
     dir = argc > 2 ? argv[2] : ".";
     game_init(0, 12345);
-    run(40, 0);
+    run(60, 0); /* PRESS PLAY is on */
     shot("01_title", 0);
     key(KEY_PLAY, 1), key(KEY_PLAY, 0);
     run(10, 0);

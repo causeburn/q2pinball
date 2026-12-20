@@ -1039,6 +1039,13 @@ void game_input(const char *m) {
      * press every quarter second or so, so only a press after a release starts the count. */
     if (k == KEY_RETURN) { if (!down || !g.ret_down) g.ret_t = 0; g.ret_down = down; return; }
     if (k == KEY_CENTRE) g.centre_down = down;
+    /* the Q2 repeats a held key's press every quarter second or so: one press is one press */
+    {
+        static unsigned char held[256];
+        int was = held[k & 255];
+        held[k & 255] = (unsigned char)down;
+        if (down && was) return;
+    }
     switch (g.state) {
     case ST_TITLE:
         if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) start_game();

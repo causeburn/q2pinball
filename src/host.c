@@ -113,6 +113,27 @@ int main(int argc, char **argv) {
         fclose(o);
         return 0;
     }
+    if (!strcmp(mode, "readme")) { /* the README's screenshots: host readme OUTDIR */
+        dir = argv[2];
+        game_init(0, 21);
+        run(60, 0);
+        shot("title", 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        for (int i = 0; i < 12; ++i) { run(90, 1); char n[16]; snprintf(n, sizeof n, "play%02d", i); shot(n, 0); }
+        game_cheat(0, 101250);
+        game_cheat(3, 30 * 60);
+        for (int i = 0; i < 8; ++i) { run(40, 1); char n[16]; snprintf(n, sizeof n, "gate%02d", i); shot(n, 0); }
+        game_cheat(4, 90);
+        run(2, 0);
+        shot("laugh", 0);
+        game_cheat(2, 3);
+        run(200, 0);
+        shot("thanks", 0);
+        game_cheat(2, 2);
+        run(120, 0);
+        shot("over", 0);
+        return 0;
+    }
     dir = argc > 2 ? argv[2] : ".";
     game_init(0, 12345);
     run(60, 0); /* PRESS PLAY is on */

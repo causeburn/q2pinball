@@ -244,8 +244,8 @@ static void build_table(void) {
     /* the middle star: a small solid bumper */
     circ(179, 218, 7, K_BUMPER, B_STAR);
     /* two short line bumpers */
-    seg(135, 231, 120, 245, 2.4f, K_SLING, 0);
-    seg(223, 231, 238, 245, 2.4f, K_SLING, 1);
+    seg(131, 232, 124, 244, 2.4f, K_SLING, 0);
+    seg(227, 232, 234, 244, 2.4f, K_SLING, 1);
     circ(246, 208, 2.6f, K_POST, 0);
     /* outlane guides, their posts, and the black inlane rails */
     seg(97, 240, 97, 273, 1.3f, K_WALL, 0);
@@ -308,7 +308,7 @@ static struct {
     int callout_t;
     char callout[2][16];
     int callout_style[2];
-    int sling_cool[2], dome_cool, bump_cool[BUMPERS], ledge_cool, kick_cool, coll_cool, door_cool;
+    int sling_cool[2], sling_flash[2], dome_cool, bump_cool[BUMPERS], ledge_cool, kick_cool, coll_cool, door_cool;
     int hit_flash[BUMPERS], star_hits, cup_flash, esmile_t;
     /* game over and initials */
     unsigned final_score;
@@ -526,7 +526,7 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         break;
     case K_SLING:
         if (g.sling_cool[id]) break;
-        g.sling_cool[id] = 6;
+        g.sling_cool[id] = 6, g.sling_flash[id] = 12;
         sfx(SND_BALLCOLLISION3, 220, x);
         spark_burst(x, y, 8, 0xff3020);
         award(10, x, y);
@@ -816,7 +816,8 @@ static int ball_substep(ball_t *b) {
         float e = s->kind == K_RAIL ? 0.3f : s->kind == K_KICKER || s->kind == K_BUMPER || s->kind == K_SLING ? 0.6f : 0.4f;
         if ((im = collide_seg(b, s, e, &nx, &ny)) < 0) continue;
         if (s->kind == K_BUMPER && !g.tilted) kick(b, nx, ny, 330);
-        if (s->kind == K_SLING && !g.tilted) kick(b, nx, ny, 280);
+        /* a line bumper kicks only off its inner face, toward the flippers, never toward an outlane */
+        if (s->kind == K_SLING && !g.tilted && (s->id ? nx < 0 : nx > 0)) kick(b, nx, ny, 280);
         if (s->kind == K_KICKER && !g.tilted && nx * (-0.6f * fcos(kick_ang) + 0.8f * fsin(kick_ang)) + ny * (-0.6f * fsin(kick_ang) - 0.8f * fcos(kick_ang)) > 0.5f) kick(b, nx, ny, 360);
         if (s->kind == K_CUP) b->vx *= 0.9f, b->vy *= 0.9f;
         if (im > best) best = im, bk = s->kind, bid = s->id;
@@ -1160,7 +1161,7 @@ static void step_play(void) {
     if (g.combo_t > 0 && --g.combo_t == 0) g.combo = 0, g.f[0].glow = g.f[1].glow = g.multiball ? 3 : 0;
     if (g.multiball) g.f[0].glow = g.f[1].glow = 4;
     for (int i = 0; i < BUMPERS; ++i) { if (g.bump_cool[i]) --g.bump_cool[i]; if (g.hit_flash[i]) --g.hit_flash[i]; }
-    for (int i = 0; i < 2; ++i) if (g.sling_cool[i]) --g.sling_cool[i];
+    for (int i = 0; i < 2; ++i) { if (g.sling_cool[i]) --g.sling_cool[i]; if (g.sling_flash[i]) --g.sling_flash[i]; }
     if (g.cup_flash) --g.cup_flash;
     /* esmile: 30 s into the game, then every minute */
     if (!g.ending && !g.entering && ++g.esmile_t >= 30 * 60) g.esmile_t = -30 * 60, sfx(SND_ESMILE, 256, 179);
@@ -1383,6 +1384,13 @@ static void draw_table(void) {
     /* bumpers flash when hit */
     static const float BX[BUMPERS] = { 113, 117, 243, 179 }, BY[BUMPERS] = { 47, 117, 98, 218 }, BRR[BUMPERS] = { 20, 14, 16, 11 };
     for (int k = 0; k < BUMPERS; ++k) if (g.hit_flash[k]) glow(BX[k], BY[k], BRR[k], k == 1 ? 0x60d0ff : 0xff6030, g.hit_flash[k] * 18);
+    /* the red line bumpers light up when hit */
+    for (int k = 0; k < 2; ++k)
+        if (g.sling_flash[k])
+            for (int j = 0; j <= 4; ++j) {
+                float x = k ? 227 + 7 * j / 4.f : 131 - 7 * j / 4.f, y = 232 + 12 * j / 4.f;
+                glow(x, y, 6, 0xff7030, g.sling_flash[k] * 20);
+            }
     if (g.extra_lit) glow(250, 194, 9, 0x40ff80, blink ? 200 : 90);
     if (g.jaw && !open && !g.multiball) glow(DOME_X, DOME_Y + 14, 12, 0xff5010, blink ? 160 : 60);
     if (g.multiball && !open) glow(DOME_X, DOME_Y, 30, 0xffc030, blink ? 110 : 40);
@@ -1496,9 +1504,9 @@ static void draw_title(void) {
 static void draw_over(void) {
     blit_full(IMG_OVER);
     char t[16]; fmt_num(t, g.final_score);
-    text(20, 187, 180, t, 1, 256);
-    if (qualifies(g.final_score)) text(11, 187, 228, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
-    if (g.t > 90) text(6, 187, 270, "PRESS PLAY", 1, (g.t / 20) % 3 != 2 ? 256 : 0);
+    text(20, 187, 194, t, 1, 256);
+    if (qualifies(g.final_score)) text(11, 187, 234, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
+    if (g.t > 90) text(6, 187, 278, "PRESS PLAY", 1, (g.t / 20) % 3 != 2 ? 256 : 0);
 }
 static void draw_thanks(void) {
     blit_full(IMG_THANKS);

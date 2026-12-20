@@ -628,15 +628,16 @@ def star(x, y, on=True):
     if on: add_glow(st, (255, 150, 20), 3, 0.9)
 star(179, 218, LV(False))
 # two short line bumpers (red rubber between chrome posts) where the side stars were
-def line_bumper(p0, p1):
+def line_bumper(p0, p1, lit=False):
     a = line([p0, p1], 3.4); shadow(a, (1, 2), 1.4, 0.7)
     comp(a, (150, 15, 20)); add_glow(line([p0, p1], 2.0), (255, 40, 30), 3, 0.9)
-    comp(line([p0, p1], 2.0), (235, 45, 40)); comp(line([p0, p1], 0.6), (255, 170, 150))
+    if lit: add_glow(line([p0, p1], 2.4), (255, 90, 40), 6, 4.0); add_glow(line([p0, p1], 1.2), (255, 220, 160), 2, 2.0)
+    comp(line([p0, p1], 2.0), (255, 120, 90) if lit else (235, 45, 40)); comp(line([p0, p1], 0.6), (255, 240, 220) if lit else (255, 170, 150))
     for (x, y) in (p0, p1):
         comp(ell(x, y, 2.4), sphere_shade(x, y, 3, (120, 120, 135), (255, 255, 255)))
-LB = [((135, 231), (120, 245)), ((223, 231), (238, 245))]
+LB = [((131, 232), (124, 244)), ((227, 232), (234, 244))]
 if os.environ.get('LINEB', '1') == '1':
-    for p0_, p1_ in LB: line_bumper(p0_, p1_)
+    for p0_, p1_ in LB: line_bumper(p0_, p1_, os.environ.get('LBLIT', '0') == '1')
 else:
     star(142, 224, LV(True)); star(216, 224, LV(False))
 LOW = int(os.environ.get('LOW', '26'))

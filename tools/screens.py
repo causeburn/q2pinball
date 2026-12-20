@@ -60,9 +60,12 @@ lg = Image.open(os.path.join(OUTD, 'logo.png')).convert('RGBA')
 lg = lg.resize((int(lg.width * 196 / lg.height), 196), Image.LANCZOS)
 lgA = np.asarray(lg, np.float32); la = lgA[..., :3]; fa = lgA[..., 3:] / 255
 X0, Y0 = (W - lg.width) // 2, 4
-shd = np.asarray(Image.fromarray((fa[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10)), np.float32)[..., None] / 255
+# the dark halo behind the logo: blurred over the whole screen, so it fades out softly on every side
+full = np.zeros((H, W), np.uint8)
+full[Y0:Y0 + lg.height, X0:X0 + lg.width] = (fa[..., 0] * 255).astype(np.uint8)
+shd = np.asarray(Image.fromarray(full).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10)), np.float32)[..., None] / 255
 img = ns['gfx'].img
-img[Y0:Y0 + lg.height, X0:X0 + lg.width] *= (1 - 0.85 * np.clip(shd * 1.4, 0, 1))
+img *= (1 - 0.85 * np.clip(shd * 1.4, 0, 1))
 img[Y0:Y0 + lg.height, X0:X0 + lg.width] = img[Y0:Y0 + lg.height, X0:X0 + lg.width] * (1 - fa) + la * fa
 # a dark band behind the text so it reads over the dots
 yy, xx = ns['yy'], ns['xx']
@@ -90,10 +93,10 @@ T(ns, "CAUSEBURN GITHUB!", W / 2, 212, (90, 220, 255), 20, 0.8)
 save('thanks_big.png', finish(ns, ns['gfx'].img))
 
 # ---- game over: the same skull wall and skull
-ns = header('open'); warm(ns, 21, 80)
-T(ns, "GAME OVER", W / 2, 10, (255, 60, 40), 34, 1.0)
-skull(ns, W / 2, 96, 84)
-T(ns, "FINAL SCORE", W / 2, 156, (90, 220, 255), 20, 0.6)
+ns = header('open'); warm(ns, 21, 120)
+T(ns, "GAME OVER", W / 2, 40, (255, 60, 40), 34, 1.0)
+skull(ns, W / 2, 120, 84)
+T(ns, "FINAL SCORE", W / 2, 172, (90, 220, 255), 20, 0.6)
 save('over_big.png', finish(ns, ns['gfx'].img))
 
 # ---- initials

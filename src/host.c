@@ -172,7 +172,7 @@ int main(int argc, char **argv) {
     run(60, 1);
     key(KEY_RETURN, 1);
     int held = 0;
-    while (!game_step() && held < 600) ++held;
+    while (!game_step() && held < 600) { ++held; if (held % 15 == 0) key(KEY_RETURN, 1); } /* the Q2 repeats a held key */
     printf("holding Return left the game after %d frames\n", held + 1);
     return 0;
 }

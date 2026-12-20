@@ -7,7 +7,7 @@ A pinball game for the Shanling Q2 running Q2 Pod. Level 1: Inferno.
 - **Play/Pause**: hold to pull the plunger back, release to fire (longer hold, harder shot). Also starts a game.
 - **Centre**: nudge the table. More than 3 nudges in 10 seconds is a TILT.
 - **Wheel**: volume (and letters when entering initials)
-- **Hold Return**: pause. **Hold Return + Centre**: quit.
+- **Hold Return** (about a second): quit, on any screen.
 
 ## Rules
 - Every 100,000 points the gate at the top opens for 30 seconds. Get the ball through it to escape the Inferno.

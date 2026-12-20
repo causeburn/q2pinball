@@ -1028,7 +1028,9 @@ void game_input(const char *m) {
         return;
     }
     if (k < 0) return;
-    if (k == KEY_RETURN) { g.ret_down = down, g.ret_t = 0; return; } /* held 2 s: leave the game */
+    /* Return held about a second leaves the game, on any screen. The Q2 repeats a held key's
+     * press every quarter second or so, so only a press after a release starts the count. */
+    if (k == KEY_RETURN) { if (!down || !g.ret_down) g.ret_t = 0; g.ret_down = down; return; }
     if (k == KEY_CENTRE) g.centre_down = down;
     switch (g.state) {
     case ST_TITLE:
@@ -1210,7 +1212,7 @@ static void step_effects(void) {
 }
 int game_step(void) {
     ++g.frame;
-    if (g.ret_down && ++g.ret_t >= 120) { music_on = 0; return 1; }
+    if (g.ret_down && ++g.ret_t >= 60) { music_on = 0; return 1; }
     if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = 1;
     ++g.t;
     switch (g.state) {

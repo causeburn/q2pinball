@@ -6,7 +6,9 @@ A pinball game for the **Shanling Q2** running **Q2 Pod**. Level 1: **Inferno**.
 
 ## The goal
 
-Score **100,000 points** and the gate at the top of the table opens for **30 seconds**. Get the ball through the gate before it closes to escape the Inferno. Miss it and the gate shuts; you need another 100,000 points to open it again. You have 3 balls.
+You're trapped in hell. **Unlock the gate and escape.**
+
+Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
 
 ## Screenshots
 
@@ -18,49 +20,22 @@ Score **100,000 points** and the gate at the top of the table opens for **30 sec
 |---|---|
 | ![Thanks for playing](docs/screenshots/thanks.png) | ![Game over](docs/screenshots/game-over.png) |
 
-## What's on the screen
+## How to play
 
-![Guide to everything on the screen](docs/screenshots/guide.png)
+![How to play](docs/screenshots/guide.png)
 
-**Left panel**
-1. **Score**
-2. **Locks**: one light per ball locked in the skull. 3 locks start multiball.
-3. **Tilt**: one light per nudge. More than 3 nudges in 10 seconds is a TILT and you lose the ball.
-4. **Level** and its name.
-
-**Right panel**
-
-5. **High score**
-6. **Gate**: GATE CLOSED, or GATE OPEN with a 30 second countdown.
-7. **Bonus multiplier**: the end-of-ball bonus is multiplied by this.
-8. **Ball**: the ball you're on, and the balls you have left.
-
-**The table**
-
-9. **The gate**: your way out. Barred until you reach 100,000 points, then open for 30 seconds. Shoot the ball up the middle to get through.
-10. **3X cup**: land in it and your next shot scores triple (for 10 seconds).
-11. **5X cup**: same, but five times.
-12. **SPECIAL pentagram**: worth 750 when lit. Light it by rolling through both top lanes (17).
-13. **Snake eye bumper**
-14. **Teal eye bumper**
-15. **All-seeing pyramid eye bumper**
-16. **Skull dome**: hit its face 3 times to drop its jaw, then shoot the ball in to lock it. 3 locks start a 3-ball multiball; during multiball, shots into the skull's face score jackpots. While the gate is open the skull sinks into the floor to clear the path.
-17. **Top lanes** on either side of the skull: roll through both to light SPECIAL.
-18. **SOUL hole**: collects a soul for your bonus.
-19. **Bone ledge** with the inverted cross.
-20. **Turning bone kicker**: slowly spins as you play.
-21. **EXTRA hole**: gives an extra ball when it's lit (it lights at 60,000 points, then every 100,000).
-22. **Bonus lanes**: roll through all 3 to raise the bonus multiplier.
-23. **Star bumper**: guards the middle. Hit it 3 times to relight both kickbacks.
-24. **Red line bumpers**: light up and kick the ball back towards the flippers.
-25. **Outlanes and kickbacks**: a lit kickback fires a ball back into play instead of letting it drain.
-26. **Flippers**
-27. **Demon head**: decoration only (the ball passes over it). It laughs at you every time you drain.
-28. **Plunger**: hold Play/Pause to pull it back, let go to fire.
-29. **Chaos star**: crackles with lightning every time you flip.
-30. **The ball**
-
-Shots made within 3 seconds of each other build a **combo** (up to x5). A ball save protects you for about 10 seconds after each launch.
+1. **Score**: reach 100,000 to unlock the gate.
+2. **Locks**: balls locked in the skull. 3 locks start multiball.
+3. **Tilt**: nudge too much (more than 3 times in 10 seconds) and you lose the ball.
+4. **Gate**: shows when the gate is open and how many seconds you have left.
+5. **Balls**: the ball you're on and how many are left.
+6. **The gate**: your way out of hell. Get the ball in while it's open.
+7. **Skull**: hit its face 3 times to open its jaw, then shoot the ball in to lock it. While the gate is open, the skull sinks into the floor to clear your path.
+8. **3X and 5X cups**: your next shot scores triple or five times.
+9. **Extra ball hole**: awards an extra ball when it's lit.
+10. **Kickbacks**: save a ball from draining down the side lanes.
+11. **Flippers**
+12. **Plunger**: hold Play/Pause to pull it back, let go to fire.
 
 ## Controls
 

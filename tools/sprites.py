@@ -73,6 +73,26 @@ comp(ball, ns['silver'](BX, BY, BR))
 comp(gfx.mask(lambda d, s: d.ellipse(s(BX - BR, BY - BR, BX + BR, BY + BR), outline=255, width=SS)) * 0.35, (40, 40, 50))
 t = take(); out['ball'] = t[2]; out['ball_xy'] = np.array([t[0] - 40, t[1] - 40], np.int32)  # offset from the centre
 
+# ---- the skull drop target (from the user's cream skull), up, and its slot when it's down
+_sk = Image.open(os.path.join(HERE, 'art', 'drop_skull.png')).convert('RGB').crop((120, 104, 328, 328))
+DW, DH = 12, 13
+_big = _sk.resize((DW * 8, DH * 8), Image.LANCZOS)
+_l = np.asarray(_big.convert('L'), np.float32)
+_am = np.clip((_l - 25) / 50, 0, 1)
+_am = np.asarray(Image.fromarray((_am * 255).astype(np.uint8)).resize((DW, DH), Image.BOX), np.float32)[..., None] / 255
+_rgb = np.asarray(_big.resize((DW, DH), Image.BOX), np.float32)
+_rgb = np.clip(_rgb / np.maximum(_am, 0.05) * 1.1, 0, 255)  # undo the black background's darkening at the edges
+DX0, DY0 = 40 - DW // 2, 40 - DH // 2
+m = np.zeros((H, W, 1), np.float32); m[DY0:DY0 + DH, DX0:DX0 + DW] = _am
+colr = np.zeros((H, W, 3), np.float32); colr[DY0:DY0 + DH, DX0:DX0 + DW] = _rgb
+shadow(m, (1, 2), 1.2, 0.8)
+comp(m, colr)
+t = take(); out['drop_up'] = t[2]; out['drop_up_xy'] = np.array([t[0] - 40, t[1] - 40], np.int32)
+slot = gfx.mask(lambda d, s: d.rounded_rectangle(s(34, 41, 46, 45), radius=2 * SS, fill=255))
+comp(slot, (70, 62, 66))
+comp(gfx.mask(lambda d, s: d.rounded_rectangle(s(35, 42, 45, 44.5), radius=1 * SS, fill=255)), (8, 4, 6))
+t = take(); out['drop_dn'] = t[2]; out['drop_dn_xy'] = np.array([t[0] - 40, t[1] - 40], np.int32)
+
 # ---- the plunger's cap (the spring is drawn by the game)
 PL0, PL1 = 279, 292
 cap = gfx.mask(lambda d, s: d.rounded_rectangle(s(PL0 + 2, 286, PL1 - 2, 300), radius=3 * SS, fill=255))

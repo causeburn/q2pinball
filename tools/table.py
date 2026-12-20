@@ -615,7 +615,7 @@ if os.environ.get('NOKICK', '0') != '1':   # the game draws the turning kicker i
     rub = line([(kb0[0] + _ox, kb0[1] + _oy), (kb1[0] + _ox, kb1[1] + _oy)], 1.4)
     comp(rub, (255, 50, 40)); add_glow(rub, (255, 30, 20), 3, 1.0)
     bone_seg(kb0, kb1, 5.6)
-kickhole(250, 194, "EXTRA")
+kickhole(256, 220, "EXTRA")
 post(246, 208)
 # "adds bonus" lanes
 MIDUP = int(os.environ.get('MIDUP', '8'))   # the middle lane sits higher, clear of the star under it
@@ -648,9 +648,9 @@ def line_bumper(p0, p1, lit=False):
     for (x, y) in (p0, p1):
         comp(ell(x, y, 2.4), sphere_shade(x, y, 3, (120, 120, 135), (255, 255, 255)))
 LB = [((131, 232), (124, 244)), ((227, 232), (234, 244))]
-if os.environ.get('LINEB', '1') == '1':
+if os.environ.get('LINEB', '0') == '1':
     for p0_, p1_ in LB: line_bumper(p0_, p1_, os.environ.get('LBLIT', '0') == '1')
-else:
+elif os.environ.get('SIDESTARS', '0') == '1':
     star(142, 224, LV(True)); star(216, 224, LV(False))
 LOW = int(os.environ.get('LOW', '26'))
 gfx.OY = LOW

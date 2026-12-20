@@ -87,6 +87,7 @@ for side in (0, 1):
         n = 'flip%d_%02d' % (side, k); x, y = S[n + '_xy']; pic('S_FLIP%d_%02d' % (side, k), int(x), int(y), argb(S[n]))
 x, y = S['ball_xy']; pic('S_BALL', int(x), int(y), argb(S['ball']))
 x, y = S['pcap_xy']; pic('S_PCAP', int(x), int(y), argb(S['pcap']))
+for n in ('drop_up', 'drop_dn'): x, y = S[n + '_xy']; pic('S_' + n.upper(), int(x), int(y), argb(S[n]))
 nk = int(S['kick_meta'][0])
 for k in range(nk):
     n = 'kick%02d' % k; x, y = S[n + '_xy']; pic('S_KICK%02d' % k, int(x), int(y), argb(S[n]))

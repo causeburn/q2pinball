@@ -32,7 +32,7 @@ ns = dict(np=np, math=math, gfx=gfx, W=W, H=H, SS=SS, xx=xx, yy=yy, C=gfx.C, mas
           comp=comp, add_glow=add_glow, shadow=shadow, pmask=np.ones((H, W, 1), np.float32), Image=Image)
 src = open(os.path.join(HERE, 'table.py')).read()
 for node in ast.parse(src).body:
-    if isinstance(node, ast.FunctionDef) and node.name in ('chrome_fill', 'bolt_decal', 'flipper', 'silver'):
+    if isinstance(node, ast.FunctionDef) and node.name in ('chrome_fill', 'bolt_decal', 'flipper', 'silver', 'bone_seg'):
         exec(ast.get_source_segment(src, node), ns)
 
 def take(pad=0):
@@ -54,7 +54,7 @@ def put(name, t):
 
 # ---- flippers: NF frames from up (0) to down (NF-1); the pivots and the angles match the game's
 NF = 16
-PIV = (138.0, 286.0); L = 33.6
+PIV = (138.0, 298.0); L = 33.6
 A_UP, A_DN = math.atan2(-14, 30.5), math.atan2(13, 31)
 for side in (0, 1):
     for k in range(NF):
@@ -81,42 +81,77 @@ add_glow(cap, (40, 150, 255), 4, 1.0)
 put('pcap', take())
 
 # ---- the gate timer's ring, 0..30 s lit
-RXc, cy_ = 334, 122
+RXc, cy_ = 334, 136
 for k in range(31):
     if k:
-        ring = gfx.mask(lambda d, s: d.arc(s(RXc - 20, cy_ - 20, RXc + 20, cy_ + 20), -90, -90 + 360 * k / 30, fill=255, width=3 * SS))
+        ring = gfx.mask(lambda d, s: d.arc(s(RXc - 21, cy_ - 21, RXc + 21, cy_ + 21), -90, -90 + 360 * k / 30, fill=255, width=3 * SS))
         comp(ring, (255, 140, 30)); add_glow(ring, (255, 100, 20), 3, 1.2)
     put('ring%02d' % k, take())
 
-# ---- text styles: one sprite per glyph (shadow and glow included), drawn as the mockup's hud()
-STYLES = [  # colour, sx, sy, glow
-    ((255, 170, 50), 1, 2, 1.2),   # 0 score
-    ((220, 220, 255), 1, 1, 0.6),  # 1 high score, small white
-    ((255, 240, 200), 2, 2, 1.3),  # 2 gate timer
-    ((90, 220, 255), 1, 1, 1.0),   # 3 cyan
-    ((210, 150, 255), 1, 1, 0.6),  # 4 purple (bonus)
-    ((255, 235, 120), 1, 1, 1.0),  # 5 score popups
-    ((225, 225, 240), 1, 1, 0.8),  # 6 white text
-    ((255, 215, 90), 2, 2, 1.3),   # 7 big yellow
-    ((255, 60, 40), 2, 2, 1.3),    # 8 big red
-    ((255, 60, 40), 1, 2, 1.3),    # 9 tall red (MORE BOARDS COMING!)
-    ((255, 120, 60), 1, 1, 0.8),   # 10 orange
-    ((90, 255, 140), 2, 2, 1.2),   # 11 big green
-    ((90, 220, 255), 2, 2, 1.2),   # 12 big cyan
+# ---- the right bone kicker, turning slowly: KF frames over a full turn about its centre
+KF, KC, KH = 72, (246.0, 166.0), (14.0, -10.5)
+for k in range(KF):
+    t = 2 * math.pi * k / KF
+    def rot(dx, dy): return (KC[0] + dx * math.cos(t) - dy * math.sin(t), KC[1] + dx * math.sin(t) + dy * math.cos(t))
+    kb0, kb1 = rot(*KH), rot(-KH[0], -KH[1])
+    o = rot(-3, 1); ox, oy = o[0] - KC[0], o[1] - KC[1]
+    rub = gfx.line([(kb0[0] + ox, kb0[1] + oy), (kb1[0] + ox, kb1[1] + oy)], 1.4)
+    comp(rub, (255, 50, 40)); add_glow(rub, (255, 30, 20), 3, 1.0)
+    ns['bone_seg'](kb0, kb1, 5.6)
+    put('kick%02d' % k, take())
+out['kick_meta'] = np.array([KF], np.int32)
+
+# ---- text styles: one sprite per glyph (shadow and glow included), in the HUD's condensed font
+from PIL import ImageDraw, ImageFont
+FD = os.path.join(HERE, 'fonts')
+STYLES = [  # colour, size (px), glow
+    ((255, 170, 50), 22, 1.2),   # 0 score
+    ((220, 220, 255), 20, 0.6),  # 1 high score
+    ((255, 240, 200), 22, 1.3),  # 2 gate timer
+    ((90, 220, 255), 20, 0.6),   # 3 cyan
+    ((210, 150, 255), 20, 0.6),  # 4 purple (bonus)
+    ((255, 235, 120), 20, 0.8),  # 5 score popups
+    ((225, 225, 240), 20, 0.3),  # 6 white
+    ((255, 215, 90), 28, 1.0),   # 7 big yellow
+    ((255, 60, 40), 34, 1.0),    # 8 huge red (GAME OVER)
+    ((255, 60, 40), 26, 1.0),    # 9 red (MORE BOARDS COMING!)
+    ((255, 120, 60), 20, 0.8),   # 10 orange
+    ((90, 255, 140), 26, 0.9),   # 11 green
+    ((90, 220, 255), 40, 1.0),   # 12 huge cyan (initials)
+    ((255, 60, 40), 22, 1.0),    # 13 callout red
+    ((255, 215, 90), 22, 1.3),   # 14 callout yellow
+    ((90, 255, 140), 22, 1.0),   # 15 callout green
+    ((90, 220, 255), 22, 1.0),   # 16 callout cyan
+    ((255, 170, 50), 18, 1.2),   # 17 score, for long numbers
+    ((255, 40, 30), 26, 1.4),    # 18 cup flash red
+    ((255, 215, 90), 40, 1.0),   # 19 huge yellow (initials)
+    ((255, 215, 90), 34, 1.0),   # 20 huge yellow (final score)
+    ((220, 220, 255), 17, 0.6),  # 21 high score, for long numbers
+    ((210, 150, 255), 22, 1.0),  # 22 callout purple
+    ((255, 60, 40), 20, 1.0),    # 23 red
+    ((255, 215, 90), 20, 1.0),   # 24 yellow
+    ((90, 255, 140), 20, 0.9),   # 25 green
 ]
 CHARS = [chr(c) for c in range(32, 127)]
-for si, (col, sx, sy, g) in enumerate(STYLES):
+for si, (col, size, g) in enumerate(STYLES):
+    f = ImageFont.truetype(os.path.join(FD, 'BarlowCondensed-ExtraBold.ttf'), size)
+    f4 = ImageFont.truetype(os.path.join(FD, 'BarlowCondensed-ExtraBold.ttf'), size * 4)
+    cap = f.getbbox('H')[1]
     for ch in CHARS:
-        if ch not in gfx.FONT: continue
-        x, y = 20, 20
-        comp(gfx.text_mask(ch, x + 1, y + 1, sx, sy), (0, 0, 0))
-        m = gfx.text_mask(ch, x, y, sx, sy)
-        vg = np.clip((yy - y) / (7 * sy), 0, 1)[..., None]
-        comp(m, np.clip(np.asarray(col, np.float32) * (1.15 - 0.4 * vg), 0, 255))
-        if g: add_glow(m, col, 2.2, g)
-        t = take()
+        adv = int(round(f.getlength(ch)))
         name = 'g%02d_%03d' % (si, ord(ch))
-        out[name] = t[2]; out[name + '_xy'] = np.array([t[0] - x, t[1] - y, len(gfx.FONT[ch][0])], np.int32)
-out['styles'] = np.array([[s[1], s[2]] for s in STYLES], np.int32)
+        if ch == ' ':
+            out[name + '_xy'] = np.array([0, 0, adv], np.int32); out[name] = np.zeros((1, 1, 4), np.uint8); continue
+        x, y = 30, 30
+        mm = Image.new('L', (W * 4, H * 4), 0)
+        ImageDraw.Draw(mm).text((x * 4, (y - cap) * 4), ch, font=f4, fill=255)
+        m = np.asarray(mm.resize((W, H), Image.BOX), np.float32)[..., None] / 255.0
+        comp(np.roll(np.roll(m, 1, 0), 1, 1) * 0.9, (0, 0, 0))
+        vg = np.clip((yy - y) / (size * 0.75), 0, 1)[..., None]
+        comp(m, np.clip(np.asarray(col, np.float32) * (1.15 - 0.4 * vg), 0, 255))
+        if g: add_glow(m, col, 1.8, g * 0.45)
+        t = take()
+        out[name] = t[2]; out[name + '_xy'] = np.array([t[0] - x, t[1] - y, adv], np.int32)
+out['styles'] = np.array([[1, s[1]] for s in STYLES], np.int32)
 np.savez_compressed(os.path.join(sys.argv[1], 'sprites.npz'), **out)
 print('sprites ok', len(out))

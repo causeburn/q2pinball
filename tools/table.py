@@ -17,6 +17,33 @@ from PIL import Image, ImageDraw
 import gfx
 from gfx import (W, H, SS, C, mask, comp, add_glow, noise, xx, yy, ell, poly, line,
                  sphere_shade, text_mask, text_w, FONT)
+from PIL import ImageFont
+_FD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
+_FONTS = {}
+def _font(size, heavy=True):
+    k = (size, heavy)
+    if k not in _FONTS: _FONTS[k] = ImageFont.truetype(os.path.join(_FD, 'BarlowCondensed-ExtraBold.ttf' if heavy else 'BarlowCondensed-Bold.ttf'), size)
+    return _FONTS[k]
+def txtmask(s, x, y, size, center=True, track=0):
+    """text with its cap tops at y; x is its centre (or left edge)"""
+    f = _font(size)
+    cap = f.getbbox('H')[1]
+    w = sum(f.getlength(c) + track for c in s) - track
+    x0 = x - w / 2 if center else x
+    m = Image.new('L', (W * 4, H * 4), 0); d = ImageDraw.Draw(m)
+    f4 = _font(size * 4)
+    cx = x0 * 4
+    for c in s:
+        d.text((cx, (y + gfx.OY - cap) * 4), c, font=f4, fill=255); cx += (f.getlength(c) + track) * 4
+    return np.asarray(m.resize((W, H), Image.BOX), np.float32)[..., None] / 255.0
+def thud(s, x, y, col, size=20, g=1.0, center=True, maxw=None):
+    while maxw and size > 20 and sum(_font(size).getlength(c) for c in s) > maxw: size -= 1
+    comp(np.roll(np.roll(txtmask(s, x, y, size, center), 1, 0), 1, 1) * 0.9, (0, 0, 0))
+    m = txtmask(s, x, y, size, center)
+    vg = np.clip((yy - y) / (size * 0.75), 0, 1)[..., None]
+    comp(m, np.clip(C(col) * (1.15 - 0.4 * vg), 0, 255))
+    if g: add_glow(m, col, 1.8, g * 0.45)
+
 
 TL, TR = 81, 294
 PL0, PL1 = 279, 292
@@ -250,6 +277,12 @@ def small(s, x, y, col, center=True, g=0.7, shadow=True):
     if shadow: comp(np.roll(np.roll(m, 1, 0), 1, 1) * 0.8, (0, 0, 0))
     comp(m, col)
     if g: add_glow(m, col, 1.5, g)
+_small_px = small
+def small(s, x, y, col, center=True, g=0.7, shadow=True):
+    if col == (30, 10, 0):   # the cup lamps' lettering: only when the ball lands there, flashing red
+        if os.environ.get('CUPHIT') == s[0]: thud(s, x, y - 20, (255, 40, 30), 26, 1.4)
+        return
+    thud(s, x, y - 4, col, 20, g)
 
 def chrome_fill(p0, p1, w):
     oy = gfx.OY
@@ -388,7 +421,7 @@ def cup(x, y, txt, col):
     shadow(u, (1, 2), 1.2, 0.6)
     comp(u, (22, 20, 26)); comp(mask(lambda d, s: d.arc(s(x - 11, y - 8.5, x + 11, y + 8.5), 20, 160, fill=255, width=SS)) * 0.7, (150, 150, 165))
     hole = ell(x, y + 1.5, 5.5, 3.4); comp(hole, (6, 0, 4)); add_glow(hole, col, 2, 0.3)
-    lamp(x, y - 16, 6.5, col, LV(True))
+    lamp(x, y - 16, 8.5, col, LV(True))
     small(txt, x, y - 18, (30, 10, 0), g=0, shadow=False)
 cup(147, 78, "3X", (210, 60, 255))
 cup(211, 78, "5X", (60, 190, 255))
@@ -406,7 +439,7 @@ def bigpop(cx, cy, r, col):
     comp(ell(cx, cy - 1, 2.2), (255, 60, 30)); add_glow(ell(cx, cy - 1, 2.2), (255, 60, 30), 2, 1.0)
 eyeball(117, 117, 11, (60, 200, 170), 4.8, 'round', 11, lid=(70, 40, 90), glow=(60, 220, 200))
 # all-seeing pyramid eye bumper
-PX, PY = 229, 98
+PX, PY = int(os.environ.get("PYRX", "243")), 98
 tri = [(PX, PY - 17), (PX + 17, PY + 11), (PX - 17, PY + 11)]
 tm = poly(tri); shadow(tm, (2, 3), 2, 0.75)
 add_glow(tm, (40, 220, 230), 5, 0.7)
@@ -435,31 +468,27 @@ add_glow(iris * lens, (40, 230, 220), 2, 0.5)
 # big red snake-eyed demon eyeball bumper, top left
 eyeball(113, 47, 16.5, (230, 20, 20), 10, 'slit', 13, lid=(90, 10, 20), sclera=(255, 205, 150), glow=(255, 20, 20))
 FX = 179
+GDY = int(os.environ.get("GDY", "-18"))
 # gate (open): glowing portal in the chest
-go = mask(lambda d, s: d.rounded_rectangle(s(FX - 13, 44, FX + 13, 66), radius=9 * SS, fill=255))
-gi = mask(lambda d, s: d.rounded_rectangle(s(FX - 9, 47, FX + 9, 66), radius=7 * SS, fill=255))
-comp(go, sphere_shade(FX, 54, 16, (110, 60, 70), (255, 200, 160)))
-gy = np.clip((yy - 47) / 19, 0, 1)[..., None]
+go = mask(lambda d, s: d.rounded_rectangle(s(FX - 13, 44 + GDY, FX + 13, 66 + GDY), radius=9 * SS, fill=255))
+gi = mask(lambda d, s: d.rounded_rectangle(s(FX - 9, 47 + GDY, FX + 9, 66 + GDY), radius=7 * SS, fill=255))
+comp(go, sphere_shade(FX, 54 + GDY, 16, (110, 60, 70), (255, 200, 160)))
+gy = np.clip((yy - 47 - GDY) / 19, 0, 1)[..., None]
 comp(gi, C((255, 250, 215)) * (1 - gy) + C((255, 110, 20)) * gy)
 add_glow(gi, (255, 120, 20), 7, 1.5); add_glow(gi, (255, 210, 90), 2, 0.8)
 for sgn in (-1, 1):
-    comp(poly([(FX + sgn * 9, 48), (FX + sgn * 14, 46), (FX + sgn * 14, 66), (FX + sgn * 9, 66)]), (60, 20, 25))
+    comp(poly([(FX + sgn * 9, 48 + GDY), (FX + sgn * 14, 46 + GDY), (FX + sgn * 14, 66 + GDY), (FX + sgn * 9, 66 + GDY)]), (60, 20, 25))
     for k in range(4):
-        comp(line([(FX + sgn * 10, 50 + k * 4), (FX + sgn * 13, 50 + k * 4)], 1), (255, 90, 30))
+        comp(line([(FX + sgn * 10, 50 + GDY + k * 4), (FX + sgn * 13, 50 + GDY + k * 4)], 1), (255, 90, 30))
 if not GATE_OPEN:   # doors shut: iron bars over a dark portal
-    comp(gi, sphere_shade(FX, 52, 18, (55, 45, 55), (180, 170, 180)))
+    comp(gi, sphere_shade(FX, 52 + GDY, 18, (55, 45, 55), (180, 170, 180)))
     for k in range(-2, 3):
-        comp(line([(FX + k * 3.6, 48), (FX + k * 3.6, 66)], 1.2), (25, 20, 28))
-    comp(line([(FX - 9, 57), (FX + 9, 57)], 1.4), (25, 20, 28))
-    comp(line([(FX, 47), (FX, 66)], 0.8), (190, 30, 30))
+        comp(line([(FX + k * 3.6, 48 + GDY), (FX + k * 3.6, 66 + GDY)], 1.2), (25, 20, 28))
+    comp(line([(FX - 9, 57 + GDY), (FX + 9, 57 + GDY)], 1.4), (25, 20, 28))
+    comp(line([(FX, 47 + GDY), (FX, 66 + GDY)], 0.8), (190, 30, 30))
 
-# bone horns framing the gate (replaces the cyborg face)
-for sg in (-1, 1):
-    hp = [(FX + sg * 10, 46), (FX + sg * 15, 44), (FX + sg * 22, 30), (FX + sg * 20, 22), (FX + sg * 17, 32)]
-    h_ = poly(hp); shadow(h_, (2, 3), 1.5, 0.6)
-    comp(h_, sphere_shade(FX + sg * 16, 34, 14, (60, 50, 55), (220, 210, 210)))
-    for k in range(4):
-        comp(line([(FX + sg * (11 + k * 2.6), 44 - k * 3.6), (FX + sg * (14 + k * 2.4), 45 - k * 3.6)], 0.6), (150, 40, 50))
+
+_before_dome = gfx.img.copy()
 DX, DY, DR = 179, 131, 20
 EYE = float(os.environ.get('EYE', '1.0'))   # 0..1 pulse level
 if not GATE_OPEN: shadow(ell(DX, DY + 2, DR + 1, DR + 1), (3, 5), 3, 0.7)
@@ -529,16 +558,31 @@ if GATE_OPEN:   # dome sunk flush into the floor: dark glass hatch, skull visibl
     lane_ = poly([(DX - 5, DY - DR - 8), (DX + 5, DY - DR - 8), (DX + 2, DY - DR - 2), (DX - 2, DY - DR - 2)])
     for k in range(3):
         arrow(DX, DY - DR - 22 - k * 9, (255, 200, 60), True, 3.5) if False else None
+DSC = float(os.environ.get('DOMESCALE', '1.2'))
+if DSC != 1:
+    _after = gfx.img
+    R_ = 30
+    x0_, y0_ = DX - R_, DY - R_
+    crop = Image.fromarray(np.clip(_after[y0_:y0_ + 2 * R_, x0_:x0_ + 2 * R_], 0, 255).astype(np.uint8))
+    n_ = int(2 * R_ * DSC)
+    big = np.asarray(crop.resize((n_, n_), Image.LANCZOS), np.float32)
+    o_ = (n_ - 2 * R_) // 2
+    big = big[o_:o_ + 2 * R_, o_:o_ + 2 * R_]
+    yy_, xx_ = np.mgrid[0:2 * R_, 0:2 * R_]
+    rr_ = np.hypot(xx_ + 0.5 - R_, yy_ + 0.5 - R_)
+    m_ = np.clip((DR * DSC + 3.5 - rr_) / 2, 0, 1)[..., None]
+    gfx.img = _before_dome.copy()
+    gfx.img[y0_:y0_ + 2 * R_, x0_:x0_ + 2 * R_] = gfx.img[y0_:y0_ + 2 * R_, x0_:x0_ + 2 * R_] * (1 - m_) + big * m_
 # lock progress: 3 hits drop the jaw open (2 of 3 lit)
 for k_, lx_ in enumerate((171, 179, 187)):
-    lamp(lx_, 156.5, 1.8, (255, 140, 40), LV(k_ < 2))
+    lamp(lx_, 161, 1.8, (255, 140, 40), LV(k_ < 2))
 
 # SPECIAL target (demon eye) under the gate
-small("SPECIAL", 179, 71, (255, 220, 120), g=0.5)
-pent = [(179 + 6.5 * math.cos(-math.pi / 2 + i * 4 * math.pi / 5), 86 + 6.5 * math.sin(-math.pi / 2 + i * 4 * math.pi / 5)) for i in range(6)]
-ring_ = mask(lambda d, s: d.ellipse(s(172, 79, 186, 93), outline=255, width=SS))
-comp(ell(179, 86, 7.5), (30, 4, 8)); comp(ring_, (255, 60, 40)); add_glow(ring_, (255, 40, 20), 2.5, 1.0)
-pl = line(pent, 0.9); comp(pl, (255, 90, 50)); add_glow(pl, (255, 40, 20), 2.5, 1.2)
+SPX, SPY, SPR = 179, 82, float(os.environ.get('SPECIALR', '13'))
+pent = [(SPX + (SPR - 1) * math.cos(-math.pi / 2 + i * 4 * math.pi / 5), SPY + (SPR - 1) * math.sin(-math.pi / 2 + i * 4 * math.pi / 5)) for i in range(6)]
+ring_ = mask(lambda d, s: d.ellipse(s(SPX - SPR - 0.5, SPY - SPR - 0.5, SPX + SPR + 0.5, SPY + SPR + 0.5), outline=255, width=int(1.6 * SS)))
+comp(ell(SPX, SPY, SPR + 1), (30, 4, 8)); comp(ring_, (255, 60, 40)); add_glow(ring_, (255, 40, 20), 3.5, 1.1)
+pl = line(pent, 1.4); comp(pl, (255, 90, 50)); add_glow(pl, (255, 40, 20), 3.5, 1.3)
 sp = None
 # rollover lanes with arrows between the bumpers
 for x in (154, 204):
@@ -548,14 +592,20 @@ for x in (154, 204):
     arrow(x, 150, (60, 220, 255), True, 4, math.pi)
 # left diagonal rubber post + left kick hole
 def kickhole(x, y, label):
-    small(label, x, y - 11, (120, 220, 255), g=0.4)
     h = ell(x, y, 5); comp(ell(x, y, 6.5), (120, 125, 140)); comp(h, (4, 0, 6)); add_glow(h, (150, 60, 255), 2, 0.4)
 kickhole(116, 144, "SOUL")
 # right kicker: a smaller bone with a glowing red rubber edge
-kb0, kb1 = (263, 154), (235, 175)
-rub = line([(kb0[0] - 3, kb0[1] + 1), (kb1[0] - 3, kb1[1] + 1)], 1.4)
-comp(rub, (255, 50, 40)); add_glow(rub, (255, 30, 20), 3, 1.0)
-bone_seg(kb0, kb1, 5.6)
+KANG = math.radians(float(os.environ.get('KICKANG', '0')))
+_kc = (float(os.environ.get('KICKX', '246')), 166.0)
+def _kr(p):
+    dx, dy = p[0] - _kc[0], p[1] - _kc[1]
+    return (_kc[0] + dx * math.cos(KANG) - dy * math.sin(KANG), _kc[1] + dx * math.sin(KANG) + dy * math.cos(KANG))
+kb0, kb1 = _kr((_kc[0] + 14, _kc[1] - 10.5)), _kr((_kc[0] - 14, _kc[1] + 10.5))
+_ro = _kr((_kc[0] - 3, _kc[1] + 1)); _ox, _oy = _ro[0] - _kc[0], _ro[1] - _kc[1]
+if os.environ.get('NOKICK', '0') != '1':   # the game draws the turning kicker itself
+    rub = line([(kb0[0] + _ox, kb0[1] + _oy), (kb1[0] + _ox, kb1[1] + _oy)], 1.4)
+    comp(rub, (255, 50, 40)); add_glow(rub, (255, 30, 20), 3, 1.0)
+    bone_seg(kb0, kb1, 5.6)
 kickhole(250, 194, "EXTRA")
 post(246, 208)
 # "adds bonus" lanes
@@ -577,8 +627,20 @@ def star(x, y, on=True):
     st = poly(pts); comp(st, (255, 170, 20) if on else (150, 110, 60))
     if on: add_glow(st, (255, 150, 20), 3, 0.9)
 star(179, 218, LV(False))
-star(116, 240, LV(True)); star(242, 240, LV(False))
-gfx.OY = 14
+# two short line bumpers (red rubber between chrome posts) where the side stars were
+def line_bumper(p0, p1):
+    a = line([p0, p1], 3.4); shadow(a, (1, 2), 1.4, 0.7)
+    comp(a, (150, 15, 20)); add_glow(line([p0, p1], 2.0), (255, 40, 30), 3, 0.9)
+    comp(line([p0, p1], 2.0), (235, 45, 40)); comp(line([p0, p1], 0.6), (255, 170, 150))
+    for (x, y) in (p0, p1):
+        comp(ell(x, y, 2.4), sphere_shade(x, y, 3, (120, 120, 135), (255, 255, 255)))
+LB = [((135, 231), (120, 245)), ((223, 231), (238, 245))]
+if os.environ.get('LINEB', '1') == '1':
+    for p0_, p1_ in LB: line_bumper(p0_, p1_)
+else:
+    star(142, 224, LV(True)); star(216, 224, LV(False))
+LOW = int(os.environ.get('LOW', '26'))
+gfx.OY = LOW
 
 # black inlane rails (gloss black, studs + bolt decal)
 for sgn in (1, -1):
@@ -596,10 +658,10 @@ for sgn in (1, -1):
     m = lambda x: x if sgn == 1 else 2 * CX - x
     wall([(m(97), 214), (m(97), 247)], 2.6)
     post(m(97), 214)
-lamp(90.5, 226, 2, (60, 255, 120), LV(True)); small("KICK", 91, 231, (90, 255, 140), g=0.4)
-kb_ = mask(lambda d, s: d.rounded_rectangle(s(86.5, 296, 94.5, 300), radius=SS, fill=255))
+lamp(90.5, 226, 2, (60, 255, 120), LV(True))
+kb_ = mask(lambda d, s: d.rounded_rectangle(s(86.5, 296 - (LOW - 14), 94.5, 300 - (LOW - 14)), radius=SS, fill=255))
 comp(kb_, sphere_shade(90.5, 296, 6, (160, 165, 185), (255, 255, 255)))
-lamp(2 * CX - 90.5, 226, 2, (60, 255, 120), LV(False)); small("KICK", 2 * CX - 91, 231, (90, 255, 140), g=0.4)
+lamp(2 * CX - 90.5, 226, 2, (60, 255, 120), LV(False))
 gfx.OY = 0
 # ---------------------------------------------------------------- retro horned devil head (pixel sprite)
 HX, HTOP = CX, 236
@@ -679,6 +741,12 @@ for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
 arr = np.asarray(spr).copy()
 ol = grow & ~alpha
 arr[ol] = K
+HSC = float(os.environ.get('HEADSCALE', '1.3'))
+if HSC != 1:
+    arr = np.asarray(Image.fromarray(arr).resize((int(SW * HSC), int(SH * HSC)), Image.NEAREST))
+SW0, SH0 = SW, SH
+SH, SW = arr.shape[0], arr.shape[1]
+HTOP = 232
 sprA = arr.astype(np.float32)
 x0 = int(HX - SW // 2); y0 = HTOP
 a = np.zeros((H, W, 1), np.float32); col = np.zeros((H, W, 3), np.float32)
@@ -689,9 +757,9 @@ add_glow(a, (255, 40, 40), 4, 0.35)
 comp(a, col)
 # glowing eyes
 for ex in (c - 6, c + 5):
-    e = ell(x0 + ex + 0.5, y0 + 28.5, 1.6, 1) * (0.5 if LAUGH else 1)
+    e = ell(x0 + (ex + 0.5) * HSC, y0 + 28.5 * HSC, 1.6 * HSC, HSC) * (0.5 if LAUGH else 1)
     add_glow(e, (255, 200, 40), 2.5, 1.3)
-gfx.OY = 14
+gfx.OY = LOW
 FLIP = os.environ.get('FLIP', '')
 if not NOFLIP:
     flipper(138, 272, 168.5, 258) if FLIP == 'L' else flipper(138, 272, 169, 285)
@@ -758,9 +826,8 @@ def popup(txt, x, y, ph, col):
     if ph < 0 or ph >= 1: return
     a = (1 - ph ** 2)
     yy_ = int(round(y - 12 * ph))
-    x_ = int(x - text_w(txt) / 2)
-    comp(text_mask(txt, x_ + 1, yy_ + 1) * a, (0, 0, 0))
-    m_ = text_mask(txt, x_, yy_) * a
+    comp(np.roll(np.roll(txtmask(txt, x, yy_ - 4, 20), 1, 0), 1, 1) * a, (0, 0, 0))
+    m_ = txtmask(txt, x, yy_ - 4, 20) * a
     comp(m_, col); add_glow(m_, col, 2, 1.0 * a)
 for spec in os.environ.get('POPS', '').split(';'):
     if spec:
@@ -770,7 +837,7 @@ for spec in os.environ.get('POPS', '').split(';'):
 SPARK = float(os.environ.get('SPARK', '-1'))
 if not GATE_OPEN and 0 <= SPARK < 1:
     r_ = random.Random(7)
-    sx_, sy_ = FX + 4, 66
+    sx_, sy_ = FX + 4, 66 + GDY
     for k in range(22):
         ang = math.radians(r_.uniform(-20, 200))
         sp = r_.uniform(10, 26)
@@ -801,67 +868,68 @@ def box(x0, y0, x1, y1, edge):
     o = mask(lambda d, s: d.rounded_rectangle(s(x0, y0, x1, y1), radius=4 * SS, outline=255, width=SS))
     comp(o, edge); add_glow(o, edge, 2, 0.5)
 
+
 LX = 41
-# left: score + locks at top; tilt above level at the bottom
-box(9, 20, 76, 60, (60, 200, 255))
-hud("SCORE", LX + 2, 25, (90, 220, 255))
-if not NOVALS: hud("104,350", LX + 2, 37, (255, 170, 50), sy=2, g=1.2)
-box(6, 66, 76, 94, (255, 80, 40))
-hud("LOCKS", LX, 71, (255, 120, 60))
+S1, S2 = 20, 22   # caps about 14 and 18 px tall: no smaller than PRESS PLAY
+box(8, 18, 76, 64, (60, 200, 255))
+thud("SCORE", LX + 1, 23, (90, 220, 255), S1)
+if not NOVALS: thud("104,350", LX + 1, 41, (255, 170, 50), S2, 1.2, maxw=60)
+box(6, 70, 76, 104, (255, 80, 40))
+thud("LOCKS", LX, 74, (255, 120, 60), S1)
 for k in range(3):
     sx_ = LX - 14 + k * 14
     lit = LV(k < 2)
-    lamp(sx_, 85, 3.5, (255, 140, 40), lit)
-    comp(ell(sx_ - 1.3, 84.5, 0.8), (60, 0, 0) if lit else (20, 10, 10)); comp(ell(sx_ + 1.3, 84.5, 0.8), (60, 0, 0) if lit else (20, 10, 10))
-box(6, 216, 76, 244, (255, 200, 60))
-hud("TILT", LX, 221, (255, 210, 80), g=0.5)
+    lamp(sx_, 95, 3.5, (255, 140, 40), lit)
+    comp(ell(sx_ - 1.3, 94.5, 0.8), (60, 0, 0) if lit else (20, 10, 10)); comp(ell(sx_ + 1.3, 94.5, 0.8), (60, 0, 0) if lit else (20, 10, 10))
+box(6, 206, 76, 240, (255, 200, 60))
+thud("TILT", LX, 210, (255, 210, 80), S1, 0.5)
 for k in range(3):
-    lamp(LX - 10 + k * 10, 236, 2.8, (255, 60, 40), LV(k < 1))
-box(9, 250, 76, 290, (255, 80, 40))
-hud("LEVEL 1", LX + 2, 255, (255, 120, 60))
-hud("INFERNO", LX + 2, 268, (255, 60, 40), sy=2, g=1.4)
+    lamp(LX - 10 + k * 10, 231, 2.8, (255, 60, 40), LV(k < 1))
+box(6, 246, 78, 296, (255, 80, 40))
+thud("LEVEL 1", LX + 1, 251, (255, 120, 60), S1)
+thud("INFERNO", LX + 1, 273, (255, 60, 40), S2, 1.0, maxw=64)
+if os.environ.get('CALLOUT'):
+    l1, l2 = os.environ['CALLOUT'].split('/')
+    thud(l1, LX, 124, (255, 60, 40), 30, 1.0, maxw=60)
+    thud(l2, LX, 160, (255, 215, 90), S2, 1.3)
 
 RXc = 334
-box(TR + 5, 20, W - 10, 50, (60, 200, 255))
-hud("HIGH", RXc - 2, 25, (90, 220, 255))
-if not NOVALS: hud("2,875,400", RXc - 2, 36, (220, 220, 255), g=0.6)
+box(TR + 5, 18, W - 10, 64, (60, 200, 255))
+thud("HIGH", RXc - 2, 23, (90, 220, 255), S1)
+if not NOVALS: thud("150,000", RXc - 2, 43, (220, 220, 255), S1, 0.6, maxw=62)
+cy_ = 136
 if GATE_OPEN:
-    box(TR + 5, 56, W - 6, 152, (255, 120, 30))
-    if GATE_ON: hud("GATE", RXc, 62, (255, 190, 60), sx=2, sy=2, g=1.5)
-    if GATE_ON: hud("OPEN", RXc, 80, (255, 190, 60), sx=2, sy=2, g=1.5)
-    cy_ = 122
-    comp(mask(lambda d, s: d.ellipse(s(RXc - 20, cy_ - 20, RXc + 20, cy_ + 20), outline=255, width=3 * SS)), (60, 25, 20))
-    ring = mask(lambda d, s: d.arc(s(RXc - 20, cy_ - 20, RXc + 20, cy_ + 20), -90, -90 + 360 * 24 / 30, fill=255, width=3 * SS))
+    box(TR + 5, 70, W - 6, 160, (255, 120, 30))
+    if GATE_ON: thud("GATE", RXc, 75, (255, 190, 60), S2, 1.0); thud("OPEN", RXc, 96, (255, 190, 60), S2, 1.0)
+    comp(mask(lambda d, s: d.ellipse(s(RXc - 21, cy_ - 21, RXc + 21, cy_ + 21), outline=255, width=3 * SS)), (60, 25, 20))
+    ring = mask(lambda d, s: d.arc(s(RXc - 21, cy_ - 21, RXc + 21, cy_ + 21), -90, -90 + 360 * 24 / 30, fill=255, width=3 * SS))
     if not NOVALS: comp(ring, (255, 140, 30)); add_glow(ring, (255, 100, 20), 3, 1.2)
-    if not NOVALS: hud(":24", RXc + 1, cy_ - 7, (255, 240, 200), sx=2, sy=2, g=1.3)
+    if not NOVALS: thud("24", RXc, cy_ - 9, (255, 240, 200), S2, 1.3)
 else:
-    box(TR + 5, 56, W - 6, 152, (200, 20, 20))
-    hud("GATE", RXc, 62, (235, 20, 20), sx=2, sy=2, g=0.6)
-    hud("CLOSED", RXc, 80, (235, 20, 20), sx=1, sy=2, g=0.6)
-    # white inverted pentagram
-    pc, pr = (RXc, 124), 19
+    box(TR + 5, 70, W - 6, 160, (200, 20, 20))
+    thud("GATE", RXc, 75, (235, 20, 20), S2, 0.6)
+    thud("CLOSED", RXc, 96, (235, 20, 20), S2, 0.6)
+    pc, pr = (RXc, 136), 17
     cm = mask(lambda d, s: d.ellipse(s(pc[0] - pr, pc[1] - pr, pc[0] + pr, pc[1] + pr), outline=255, width=int(1.8 * SS)))
     pts = [(pc[0] + (pr - 1) * math.cos(math.pi / 2 + i * 4 * math.pi / 5), pc[1] + (pr - 1) * math.sin(math.pi / 2 + i * 4 * math.pi / 5)) for i in range(6)]
     st = line(pts, 1.8)
     comp(cm, (245, 245, 245)); comp(st, (245, 245, 245))
     add_glow(np.maximum(cm, st), (255, 255, 255), 1.5, 0.3)
-box(TR + 5, 158, W - 6, 180, (180, 90, 255))
-hud("BONUS", RXc - 10, 165, (210, 150, 255), g=0.6)
-if not NOVALS: hud("2X", RXc + 18, 165, (210, 150, 255), g=0.6)
-# right bottom: balls
-box(TR + 5, 250, W - 10, 290, (60, 200, 255))
-hud("BALL", RXc - 6, 256, (90, 220, 255))
-if not NOVALS: hud("3" if LAUGH else "2", RXc + 14, 256, (90, 220, 255))
+box(TR + 5, 166, W - 6, 214, (180, 90, 255))
+thud("BONUS", RXc, 170, (210, 150, 255), S1, 0.6)
+if not NOVALS: thud("2X", RXc, 191, (210, 150, 255), S1, 0.6)
+box(TR + 5, 246, W - 10, 296, (60, 200, 255))
+if not NOVALS: thud("BALL 2", RXc - 2, 251, (90, 220, 255), S1)
 for k in range(3):
     bx = RXc - 16 + k * 14
-    a = ell(bx, 276, 4.5)
+    a = ell(bx, 282, 4.5)
     if (not NOVALS or LAMPS == 'on') and k < (3 if NOVALS else 1 if LAUGH else 2):
-        comp(a, silver(bx, 276, 4.5))
+        comp(a, silver(bx, 282, 4.5))
     else:
-        comp(a, (30, 25, 40)); comp(mask(lambda d, s: d.ellipse(s(bx - 4.5, 271.5, bx + 4.5, 280.5), outline=255, width=SS)), (70, 60, 90))
+        comp(a, (30, 25, 40)); comp(mask(lambda d, s: d.ellipse(s(bx - 4.5, 277.5, bx + 4.5, 286.5), outline=255, width=SS)), (70, 60, 90))
 if LAUGH:
-    for (tx, ty, sc) in ((150, 238, 1), (196, 230, 1), (172, 222, 2)):
-        hud("HA", tx, ty, (255, 40, 40), sx=sc, sy=sc, g=1.6)
+    for (tx, ty, sz) in ((146, 228, 20), (212, 222, 20), (179, 206, 26)):
+        thud("HA", tx, ty, (255, 40, 40), sz, 1.2)
 
 # ---------------------------------------------------------------- finish
 out = 330 * np.tanh(gfx.img / 330.0) * 1.08

@@ -171,7 +171,8 @@ int main(int argc, char **argv) {
     key(KEY_PLAY, 1), key(KEY_PLAY, 0);
     run(60, 1);
     key(KEY_RETURN, 1);
-    run(40, 0);
-    shot("33_paused", 0);
+    int held = 0;
+    while (!game_step() && held < 600) ++held;
+    printf("holding Return left the game after %d frames\n", held + 1);
     return 0;
 }

@@ -150,7 +150,7 @@ void game_mix(short *out, int frames) {
 }
 
 /* ---------------------------------------------------------------- the table's shapes */
-enum { K_WALL, K_RUBBER, K_BUMPER, K_KICKER, K_LEDGE, K_DOME, K_GATE, K_ONEWAY, K_CUP, K_RAIL, K_POST, K_DOOR };
+enum { K_WALL, K_RUBBER, K_BUMPER, K_SLING, K_KICKER, K_LEDGE, K_DOME, K_GATE, K_ONEWAY, K_CUP, K_RAIL, K_POST, K_DOOR };
 typedef struct { float ax, ay, bx, by, r; unsigned char kind, id; } seg_t;
 typedef struct { float x, y, r; unsigned char kind, id; } circ_t;
 static seg_t segs[200];
@@ -165,7 +165,7 @@ static int ncirc;
 #define CAP_Y 286.f /* the plunger cap's top at rest */
 #define DOME_X 179.f
 #define DOME_Y 131.f
-#define DOME_R 20.f
+#define DOME_R 24.f
 #define DRAIN_Y 332.f
 
 static void seg(float ax, float ay, float bx, float by, float r, int kind, int id) {
@@ -188,8 +188,21 @@ static void circ(float x, float y, float r, int kind, int id) {
     circ_t *c = &circs[ncirc++];
     c->x = x, c->y = y, c->r = r, c->kind = (unsigned char)kind, c->id = (unsigned char)id;
 }
-enum { B_SNAKE, B_TEAL, B_PYRAMID };
-static int door_seg, dome_circ;
+enum { B_SNAKE, B_TEAL, B_PYRAMID, B_STAR, BUMPERS };
+static int door_seg, dome_circ, kicker_seg;
+/* the right bone kicker turns slowly about its centre (one turn in KICK_TURN frames) */
+#define KICK_CX 246.f
+#define KICK_CY 166.f
+#define KICK_HX 14.f
+#define KICK_HY -10.5f
+#define KICK_TURN 720
+static float kick_ang;
+static void place_kicker(void) {
+    float c = fcos(kick_ang), sn = fsin(kick_ang);
+    seg_t *k = &segs[kicker_seg];
+    k->ax = KICK_CX + KICK_HX * c - KICK_HY * sn, k->ay = KICK_CY + KICK_HX * sn + KICK_HY * c;
+    k->bx = 2 * KICK_CX - k->ax, k->by = 2 * KICK_CY - k->ay;
+}
 static void build_table(void) {
     nseg = ncirc = 0;
     /* the outer wall: left side, the two rounded top corners, the right side (the plunger lane's) */
@@ -204,36 +217,43 @@ static void build_table(void) {
     /* the left wall's bone ledge */
     static const float notch[] = { 84, 150, 92, 160, 104, 168, 108, 178, 104, 190, 92, 198, 84, 206 };
     poly(notch, 7, 0, 2.6f, K_LEDGE, 0);
-    /* the gate and its two bone horns, as one outline peaked on top so nothing rests between the horns */
-    static const float gate_l[] = { 166, 66, 164, 44, 157, 30, 159, 22, 179, 13 };
-    static const float gate_r[] = { 192, 66, 194, 44, 201, 30, 199, 22, 179, 13 };
-    poly(gate_l, 5, 0, 1, K_GATE, 0);
-    poly(gate_r, 5, 0, 1, K_GATE, 0);
-    seg(166, 66, 171, 66, 1, K_GATE, 0);
-    seg(187, 66, 192, 66, 1, K_GATE, 0);
+    /* the gate: only its lower part is solid, so the ball rolls over the top of the picture */
+    static const float gate_l[] = { 166, 48, 166, 40, 170, 37, 179, 37 };
+    static const float gate_r[] = { 192, 48, 192, 40, 188, 37, 179, 37 };
+    poly(gate_l, 4, 0, 1, K_GATE, 0);
+    poly(gate_r, 4, 0, 1, K_GATE, 0);
+    seg(166, 48, 171, 48, 1, K_GATE, 0);
+    seg(187, 48, 192, 48, 1, K_GATE, 0);
     door_seg = nseg;
-    seg(171, 66, 187, 66, 1, K_DOOR, 0);
+    seg(171, 48, 187, 48, 1, K_DOOR, 0);
     /* the 3X and 5X cups: horseshoes open at the top */
     arc(147, 78, 10, 7.5f, 0, PI, 8, 2, K_CUP, 0);
     arc(211, 78, 10, 7.5f, 0, PI, 8, 2, K_CUP, 1);
     /* bumpers: the snake eye, the teal eye, the pyramid's all-seeing eye */
     circ(113, 47, 16.5f, K_BUMPER, B_SNAKE);
     circ(117, 117, 11, K_BUMPER, B_TEAL);
-    static const float pyr[] = { 229, 81, 246, 109, 212, 109 };
+    static const float pyr[] = { 243, 81, 260, 109, 226, 109 };
     poly(pyr, 3, 1, 1, K_BUMPER, B_PYRAMID);
     /* the skull dome (solid while the gate is closed) */
     dome_circ = ncirc;
     circ(DOME_X, DOME_Y, DOME_R, K_DOME, 0);
     /* the right bone kicker, its rubber facing up and left, and the post under the EXTRA hole */
-    seg(263, 154, 235, 175, 2.8f, K_KICKER, 0);
+    kicker_seg = nseg;
+    seg(0, 0, 1, 1, 2.8f, K_KICKER, 0);
+    place_kicker();
+    /* the middle star: a small solid bumper */
+    circ(179, 218, 7, K_BUMPER, B_STAR);
+    /* two short line bumpers */
+    seg(135, 231, 120, 245, 2.4f, K_SLING, 0);
+    seg(223, 231, 238, 245, 2.4f, K_SLING, 1);
     circ(246, 208, 2.6f, K_POST, 0);
     /* outlane guides, their posts, and the black inlane rails */
-    seg(97, 228, 97, 261, 1.3f, K_WALL, 0);
-    seg(261, 228, 261, 261, 1.3f, K_WALL, 0);
-    circ(97, 228, 2.6f, K_POST, 1);
-    circ(261, 228, 2.6f, K_POST, 2);
-    seg(99, 262, 134, 282, 3.7f, K_RAIL, 0);
-    seg(259, 262, 224, 282, 3.7f, K_RAIL, 1);
+    seg(97, 240, 97, 273, 1.3f, K_WALL, 0);
+    seg(261, 240, 261, 273, 1.3f, K_WALL, 0);
+    circ(97, 240, 2.6f, K_POST, 1);
+    circ(261, 240, 2.6f, K_POST, 2);
+    seg(99, 274, 134, 294, 3.7f, K_RAIL, 0);
+    seg(259, 274, 224, 294, 3.7f, K_RAIL, 1);
 }
 
 /* ---------------------------------------------------------------- game state */
@@ -259,7 +279,7 @@ static const float HOLE_X[4] = { 116, 250, 147, 211 }, HOLE_Y[4] = { 144, 194, 7
 
 static struct {
     int state, t;          /* state, frames in it */
-    int paused, ret_down, ret_t, centre_down;
+    int ret_down, ret_t, centre_down, quit;
     ball_t b[MAXB];
     flip_t f[2];
     int key_l, key_r;
@@ -288,15 +308,15 @@ static struct {
     int callout_t;
     char callout[2][16];
     int callout_style[2];
-    int dome_cool, bump_cool[3], ledge_cool, kick_cool, coll_cool, door_cool;
-    int hit_flash[3];
+    int sling_cool[2], dome_cool, bump_cool[BUMPERS], ledge_cool, kick_cool, coll_cool, door_cool;
+    int hit_flash[BUMPERS], star_hits, cup_flash, esmile_t;
     /* game over and initials */
     unsigned final_score;
     int initials_pos, initials_slot;
     char initials[4];
     int wheel_acc;
     /* volume */
-    int volume, vol_req, vol_show;
+    int volume, vol_req;
     float play_s;
     int frame;
 } g;
@@ -439,9 +459,10 @@ static void start_game(void) {
     g.gate_open = 0, g.extra_lit = 0, g.save_t = 0, g.cup_t = 0, g.combo = 0, g.combo_t = 0;
     g.tilted = 0, g.nudges = 0, g.ending = 0, g.laugh_t = 0, g.entering = 0;
     g.f[0].glow = g.f[1].glow = 0;
-    g.play_s = 0;
+    g.play_s = 0, g.esmile_t = 0, g.star_hits = 0, g.cup_flash = 0;
     music_rate = 65536;
     music_on = 1;
+    sfx(SND_SOUL, 256, 187); /* the board loads in */
     serve(0);
 }
 static void next_ball(void) {
@@ -456,7 +477,6 @@ static int qualifies(unsigned s) { return s > save.hi[HISCORES - 1].score; }
 static void to_title(void) {
     g.state = ST_TITLE, g.t = 0;
     music_on = 0;
-    sfx(SND_SOUL, 256, 187);
 }
 static void end_game(int thanks) {
     g.final_score = g.score;
@@ -495,6 +515,21 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         spark_burst(x, y, 10, id == B_TEAL ? 0x40c0ff : 0xff8020);
         award(15, x, y);
         g.bonus += 3;
+        if (id == B_STAR && ++g.star_hits >= 3) { /* three hits on the star relight the kickbacks */
+            g.star_hits = 0;
+            if (!g.kick[0] || !g.kick[1]) {
+                g.kick[0] = g.kick[1] = 1;
+                award(250, x, y - 10);
+                callout("KICK", 11, "BACKS LIT", 6, 90);
+            }
+        }
+        break;
+    case K_SLING:
+        if (g.sling_cool[id]) break;
+        g.sling_cool[id] = 6;
+        sfx(SND_BALLCOLLISION3, 220, x);
+        spark_burst(x, y, 8, 0xff3020);
+        award(10, x, y);
         break;
     case K_KICKER:
         if (g.kick_cool) break;
@@ -539,7 +574,7 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         if (g.door_cool || quiet) break;
         g.door_cool = 10;
         sfx(SND_DOORCLANG, clampi((int)impact / 2, 60, 256), x);
-        spark_burst(x, 66, 12, 0xffa030);
+        spark_burst(x, 48, 12, 0xffa030);
         award(20, x, y);
         break;
     case K_CUP: case K_RAIL: case K_WALL: case K_POST: case K_RUBBER: case K_GATE: case K_ONEWAY:
@@ -672,6 +707,7 @@ static void hole_scored(ball_t *b, int where) {
         award_shot(300, b->x, b->y);
         g.cup_mult = where == H_CUP3 ? 3 : 5, g.cup_t = 600, g.cup_which = where;
         callout(where == H_CUP3 ? "3X" : "5X", 7, "NEXT SHOT", 6, 90);
+        g.cup_flash = 150; /* its label flashes red over the cup for 2.5 s */
         break;
     }
     shot(b->x, b->y);
@@ -703,10 +739,10 @@ static void lock_ball(ball_t *b) {
 /* triggers: the ball's centre passing over them */
 enum { T_LANE0, T_LANE1, T_BL0, T_BL1, T_BL2, T_STAR0, T_STAR1, T_STAR2, T_SPECIAL, TRIGS };
 static const float TRIG[TRIGS][4] = {
-    { 151, 124, 157, 144 }, { 201, 124, 207, 144 },
+    { 143, 124, 157, 144 }, { 201, 124, 215, 144 },
     { 143, 189, 149, 205 }, { 176, 189, 182, 205 }, { 209, 189, 215, 205 },
-    { 173, 212, 185, 224 }, { 110, 234, 122, 246 }, { 236, 234, 248, 246 },
-    { 172, 79, 186, 93 },
+    { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, /* the stars are gone or solid now */
+    { 168, 71, 190, 93 },
 };
 static void trigger(int t, ball_t *b) {
     if (g.tilted) return;
@@ -777,10 +813,11 @@ static int ball_substep(ball_t *b) {
         float mnx = s->ax < s->bx ? s->ax : s->bx, mxx = s->ax < s->bx ? s->bx : s->ax;
         float mny = s->ay < s->by ? s->ay : s->by, mxy = s->ay < s->by ? s->by : s->ay, m = BR + s->r;
         if (b->x < mnx - m || b->x > mxx + m || b->y < mny - m || b->y > mxy + m) continue;
-        float e = s->kind == K_RAIL ? 0.3f : s->kind == K_KICKER || s->kind == K_BUMPER ? 0.6f : 0.4f;
+        float e = s->kind == K_RAIL ? 0.3f : s->kind == K_KICKER || s->kind == K_BUMPER || s->kind == K_SLING ? 0.6f : 0.4f;
         if ((im = collide_seg(b, s, e, &nx, &ny)) < 0) continue;
         if (s->kind == K_BUMPER && !g.tilted) kick(b, nx, ny, 330);
-        if (s->kind == K_KICKER && !g.tilted && nx * -0.6f + ny * -0.8f > 0.5f) kick(b, nx, ny, 360);
+        if (s->kind == K_SLING && !g.tilted) kick(b, nx, ny, 280);
+        if (s->kind == K_KICKER && !g.tilted && nx * (-0.6f * fcos(kick_ang) + 0.8f * fsin(kick_ang)) + ny * (-0.6f * fsin(kick_ang) - 0.8f * fcos(kick_ang)) > 0.5f) kick(b, nx, ny, 360);
         if (s->kind == K_CUP) b->vx *= 0.9f, b->vy *= 0.9f;
         if (im > best) best = im, bk = s->kind, bid = s->id;
     }
@@ -821,7 +858,7 @@ static int ball_substep(ball_t *b) {
         }
     }
     /* the gate, when open */
-    if (g.gate_open && b->y < 72 && b->x > 170 && b->x < 188 && !g.entering && !g.tilted) {
+    if (g.gate_open && b->y < 54 && b->x > 170 && b->x < 188 && !g.entering && !g.tilted) {
         g.entering = 1;
         b->held = 100000, b->where = H_GATE, b->vx = b->vy = 0, b->hidden = 1;
         sfx(SND_GATEENTER, 256, b->x);
@@ -836,7 +873,7 @@ static int ball_substep(ball_t *b) {
         b->inside = in ? b->inside | 1u << t : b->inside & ~(1u << t);
     }
     /* outlane kickbacks */
-    if (b->y > 296 && b->vy > 0) {
+    if (b->y > 302 && b->vy > 0) {
         int side = b->x < 96 ? 0 : b->x > 263 && b->x < 278 ? 1 : -1;
         if (side >= 0 && g.kick[side] && !g.tilted) {
             g.kick[side] = 0;
@@ -923,6 +960,7 @@ static void ball_lost(ball_t *b) {
     g.multiball = 0;
     sfx_drain();
     g.laugh_t = 100;
+    sfx(SND_LAUGH1, 256, 179);
     g.ending = 1, g.end_t = 0, g.bonus_shown = 0;
     g.bonus_total = g.tilted ? 0 : (int)g.bonus * g.bonus_x;
     shake(8);
@@ -961,7 +999,7 @@ static void nudge(void) {
 static void set_volume(int v) {
     v = clampi(v, 0, 100);
     if (v == g.volume && g.vol_req < 0) return;
-    g.volume = v, g.vol_req = v, g.vol_show = 90;
+    g.volume = v, g.vol_req = v;
 }
 void game_input(const char *m) {
     int down, k = key_code(m, &down);
@@ -990,17 +1028,8 @@ void game_input(const char *m) {
         return;
     }
     if (k < 0) return;
-    if (k == KEY_RETURN) {
-        g.ret_down = down, g.ret_t = 0;
-        if (!down && g.paused && g.paused < 2) g.paused = 2; /* released: the next press resumes */
-        else if (down && g.paused == 2) g.paused = 0;
-        return;
-    }
+    if (k == KEY_RETURN) { g.ret_down = down, g.ret_t = 0; return; } /* held 2 s: leave the game */
     if (k == KEY_CENTRE) g.centre_down = down;
-    if (g.paused) {
-        if (down && (k == KEY_PLAY)) g.paused = 0;
-        return;
-    }
     switch (g.state) {
     case ST_TITLE:
         if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) start_game();
@@ -1055,7 +1084,7 @@ void game_init(const game_save_t *loaded, unsigned seed) {
     rng = seed ? seed : 1;
     build_table();
     for (int s = 0; s < 2; ++s) {
-        g.f[s].px = s ? 220.f : 138.f, g.f[s].py = 286.f, g.f[s].s = s ? -1 : 1, g.f[s].ang = FLIP_A_DN;
+        g.f[s].px = s ? 220.f : 138.f, g.f[s].py = 298.f, g.f[s].s = s ? -1 : 1, g.f[s].ang = FLIP_A_DN;
     }
     if (loaded && loaded->magic == SAVE_MAGIC && loaded->check == save_check(loaded)) save = *loaded;
     else default_scores();
@@ -1098,6 +1127,9 @@ static void step_play(void) {
         for (int k = 0; k < SUB; ++k) {
             step_flippers();
             move_flippers();
+            kick_ang += 2 * PI / (KICK_TURN * SUB);
+            if (kick_ang > 2 * PI) kick_ang -= 2 * PI;
+            place_kicker();
             for (int i = 0; i < MAXB; ++i)
                 if (live[i] && g.b[i].on && !g.b[i].held) live[i] = ball_substep(&g.b[i]);
             balls_touch();
@@ -1111,7 +1143,11 @@ static void step_play(void) {
     if (g.jackpot_t > 0) --g.jackpot_t;
     if (g.combo_t > 0 && --g.combo_t == 0) g.combo = 0, g.f[0].glow = g.f[1].glow = g.multiball ? 3 : 0;
     if (g.multiball) g.f[0].glow = g.f[1].glow = 4;
-    for (int i = 0; i < 3; ++i) { if (g.bump_cool[i]) --g.bump_cool[i]; if (g.hit_flash[i]) --g.hit_flash[i]; }
+    for (int i = 0; i < BUMPERS; ++i) { if (g.bump_cool[i]) --g.bump_cool[i]; if (g.hit_flash[i]) --g.hit_flash[i]; }
+    for (int i = 0; i < 2; ++i) if (g.sling_cool[i]) --g.sling_cool[i];
+    if (g.cup_flash) --g.cup_flash;
+    /* esmile: 30 s into the game, then every minute */
+    if (!g.ending && !g.entering && ++g.esmile_t >= 30 * 60) g.esmile_t = -30 * 60, sfx(SND_ESMILE, 256, 179);
     if (g.dome_cool) --g.dome_cool;
     if (g.ledge_cool) --g.ledge_cool;
     if (g.kick_cool) --g.kick_cool;
@@ -1165,7 +1201,6 @@ static void step_effects(void) {
     if (g.shake_t) --g.shake_t;
     if (g.flash_t) --g.flash_t;
     if (g.callout_t) --g.callout_t;
-    if (g.vol_show) --g.vol_show;
     for (int i = 0; i < POPUPS; ++i) if (pops[i].t) --pops[i].t;
     for (int i = 0; i < SPARKS; ++i)
         if (sparks[i].t) {
@@ -1175,8 +1210,7 @@ static void step_effects(void) {
 }
 int game_step(void) {
     ++g.frame;
-    if (g.ret_down && !g.paused && ++g.ret_t > 24 && !g.centre_down && g.state == ST_PLAY) g.paused = 1, music_on = 0;
-    if (g.paused) return 0;
+    if (g.ret_down && ++g.ret_t >= 120) { music_on = 0; return 1; }
     if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = 1;
     ++g.t;
     switch (g.state) {
@@ -1299,20 +1333,25 @@ static void draw_ball(const ball_t *b) {
     blit_spr(S_BALL, (int)(b->x + 0.5f), (int)(b->y + 0.5f), 256, 0);
 }
 static const unsigned GLOW_COL[5] = { 0, 0x401000, 0x802000, 0xc05010, 0xffd0a0 };
+#define LP(n) (open ? P_OPEN_##n : P_CLOSED_##n)
 static void draw_table(void) {
     int open = g.gate_open;
     blit_full(open ? IMG_TABLE_OPEN : IMG_TABLE_CLOSED);
-    int base = open ? P_OPEN_CUP3 : P_CLOSED_CUP3; /* the same 21 lamps either way */
     int blink = (g.frame / 15) & 1;
-    if (g.cup_t > 0 ? g.cup_which == H_CUP3 : 0) blit_pic(base + 0);
-    if (g.cup_t > 0 ? g.cup_which == H_CUP5 : 0) blit_pic(base + 1);
-    if (!open) for (int k = 0; k < 3; ++k) if (g.dome_hits > k || (g.jaw && blink)) blit_pic(base + 2 + k);
-    for (int k = 0; k < 2; ++k) if (g.lane[k]) blit_pic(base + 5 + k);
-    for (int k = 0; k < 3; ++k) if (g.star[k]) blit_pic(base + 7 + k);
-    for (int k = 0; k < 2; ++k) if (g.kick[k]) blit_pic(base + 10 + k);
-    for (int k = 0; k < 3; ++k) if (g.locks > k || (g.multiball && blink)) blit_pic(base + 12 + k);
-    for (int k = 0; k < 3; ++k) if (g.nudges > k) blit_pic(base + 15 + k);
-    for (int k = 0; k < 3; ++k) if (g.balls_left + g.extra_balls > k) blit_pic(base + 18 + k);
+    if (g.cup_t > 0 && g.cup_which == H_CUP3) blit_pic(LP(CUP3));
+    if (g.cup_t > 0 && g.cup_which == H_CUP5) blit_pic(LP(CUP5));
+    static const int locks[3] = { P_CLOSED_LOCK0, P_CLOSED_LOCK1, P_CLOSED_LOCK2 };
+    if (!open) for (int k = 0; k < 3; ++k) if (g.dome_hits > k || (g.jaw && blink)) blit_pic(locks[k]);
+    if (g.lane[0]) blit_pic(LP(LANE0));
+    if (g.lane[1]) blit_pic(LP(LANE1));
+    if (g.star_hits || g.hit_flash[B_STAR]) blit_pic(LP(STAR0));
+    if (g.kick[0]) blit_pic(LP(KICK0));
+    if (g.kick[1]) blit_pic(LP(KICK1));
+    const int hl[3] = { LP(HLOCK0), LP(HLOCK1), LP(HLOCK2) }, ht[3] = { LP(HTILT0), LP(HTILT1), LP(HTILT2) };
+    const int orb[3] = { LP(ORB0), LP(ORB1), LP(ORB2) };
+    for (int k = 0; k < 3; ++k) if (g.locks > k || (g.multiball && blink)) blit_pic(hl[k]);
+    for (int k = 0; k < 3; ++k) if (g.nudges > k) blit_pic(ht[k]);
+    for (int k = 0; k < 3; ++k) if (g.balls_left + g.extra_balls > k) blit_pic(orb[k]);
     /* the dome skull's eyes glow with a slow pulse (about 2 s) */
     {
         float ph = fsin(g.frame * (2 * PI / 120));
@@ -1323,13 +1362,18 @@ static void draw_table(void) {
     if (open && (g.frame % 48) >= 27) blit_pic(P_TAGOFF); /* GATE OPEN flashes, 450 ms on, 350 off */
     if (g.laugh_t > 0 && ((g.laugh_t / 8) & 1 || g.laugh_t > 60)) blit_pic(P_LAUGH);
     if (g.pulse > 0) blit_mix(P_PULSE, (int)(g.pulse * 256));
+    /* the turning bone kicker */
+    blit_spr(S_KICK00 + ((int)(kick_ang * KICK_FRAMES / (2 * PI) + 0.5f) % KICK_FRAMES), 0, 0, 256, 0);
     /* bumpers flash when hit */
-    static const float BX[3] = { 113, 117, 229 }, BY[3] = { 47, 117, 98 }, BRR[3] = { 20, 14, 16 };
-    for (int k = 0; k < 3; ++k) if (g.hit_flash[k]) glow(BX[k], BY[k], BRR[k], k == 1 ? 0x60d0ff : 0xff6030, g.hit_flash[k] * 18);
+    static const float BX[BUMPERS] = { 113, 117, 243, 179 }, BY[BUMPERS] = { 47, 117, 98, 218 }, BRR[BUMPERS] = { 20, 14, 16, 11 };
+    for (int k = 0; k < BUMPERS; ++k) if (g.hit_flash[k]) glow(BX[k], BY[k], BRR[k], k == 1 ? 0x60d0ff : 0xff6030, g.hit_flash[k] * 18);
     if (g.extra_lit) glow(250, 194, 9, 0x40ff80, blink ? 200 : 90);
-    if (g.jaw && !open && !g.multiball) glow(DOME_X, DOME_Y + 12, 10, 0xff5010, blink ? 160 : 60);
-    if (g.multiball && !open) glow(DOME_X, DOME_Y, 26, 0xffc030, blink ? 110 : 40);
-    if (g.save_t > 0 && g.state == ST_PLAY && !g.ending) glow(179, 312, 8, 0x40c0ff, (g.save_t < 180 ? blink : 1) ? 160 : 40);
+    if (g.jaw && !open && !g.multiball) glow(DOME_X, DOME_Y + 14, 12, 0xff5010, blink ? 160 : 60);
+    if (g.multiball && !open) glow(DOME_X, DOME_Y, 30, 0xffc030, blink ? 110 : 40);
+    if (g.save_t > 0 && g.state == ST_PLAY && !g.ending) glow(179, 314, 8, 0x40c0ff, (g.save_t < 180 ? blink : 1) ? 160 : 40);
+    /* a cup's label flashes red over it when the ball lands there */
+    if (g.cup_flash && (g.cup_flash > 40 || (g.cup_flash / 6) & 1) && (g.cup_flash / 9) % 4 != 3)
+        text(18, g.cup_which == H_CUP3 ? 147 : 211, 40, g.cup_which == H_CUP3 ? "3X" : "5X", 1, 256);
 }
 static void draw_flippers(void) {
     for (int s = 0; s < 2; ++s) {
@@ -1353,35 +1397,44 @@ static void draw_plunger(void) {
     }
     blit_spr(S_PCAP, 0, c, 256, 0);
 }
+/* a number in a style, or its narrower twin when it doesn't fit the box */
+static void text_fit(int st, int narrow, int x, int y, const char *t, int maxw) {
+    text(text_w(st, t) > maxw ? narrow : st, x, y, t, 1, 256);
+}
+/* callouts: the colour of the old style, a size that fits the left panel */
+static int callout_st(int st, const char *s, int big) {
+    static const int BIG[13] = { 14, 14, 14, 16, 22, 14, 6, 14, 13, 13, 13, 15, 16 };
+    static const int SMALL[13] = { 0, 1, 7, 3, 4, 5, 6, 24, 23, 23, 10, 25, 3 };
+    st = clampi(st, 0, 12);
+    int b = BIG[st];
+    if (!big || text_w(b, s) > 68) b = SMALL[st];
+    if (b == 7 || b == 0) b = 24;
+    if (b == 1) b = 6;
+    return b;
+}
 static void draw_hud(void) {
     char t[24];
     fmt_num(t, g.score);
-    text(0, 43, 37, t, 1, 256);
+    text_fit(0, 17, 42, 41, t, 62);
     fmt_num(t, save.hi[0].score > g.score ? save.hi[0].score : g.score);
-    text(1, 332, 36, t, 1, 256);
+    text_fit(1, 21, 332, 43, t, 62);
     t[0] = 0, cat_int(t, g.bonus_x), cat(t, "X");
-    text(4, 352, 165, t, 1, 256);
-    t[0] = 0, cat_int(t, g.ball_no);
-    text(3, 348, 256, t, 1, 256);
+    text(4, 334, 191, t, 1, 256);
+    cpy(t, "BALL "), cat_int(t, g.ball_no);
+    text(3, 332, 251, t, 1, 256);
     if (g.gate_open) {
         int secs = (g.gate_t + 59) / 60, dx = 0, dy = 0;
         if (secs <= 10 && !g.entering) dx = (int)(rnd() % 3) - 1, dy = (int)(rnd() % 3) - 1;
         blit_spr(S_RING00 + clampi(secs, 0, 30), dx, dy, 256, 0);
-        cpy(t, ":"), cat_int(t, secs);
-        if (secs < 10) cpy(t, ":0"), cat_int(t, secs);
-        text(2, 335 + dx, 115 + dy, t, 1, 256);
+        t[0] = 0, cat_int(t, secs);
+        text(2, 334 + dx, 127 + dy, t, 1, 256);
     }
     /* callouts in the left panel */
     if (g.callout_t) {
         int a = g.callout_t > 12 ? 256 : g.callout_t * 21;
-        if (g.callout[0][0]) text(g.callout_style[0], 41, g.callout[1][0] ? 122 : 140, g.callout[0], 1, a);
-        if (g.callout[1][0]) text(g.callout_style[1], 41, 156, g.callout[1], 1, a);
-    }
-    if (g.vol_show) { /* the volume */
-        int a = g.vol_show > 12 ? 256 : g.vol_show * 21;
-        text(6, 41, 196, "VOLUME", 1, a);
-        fill(14, 207, 68, 211, 30, 30, 40, a * 3 / 4);
-        fill(14, 207, 14 + 54 * g.volume / 100, 211, 90, 220, 255, a);
+        int two = g.callout[0][0] && g.callout[1][0];
+        if (g.callout[0][0]) text(callout_st(g.callout_style[0], g.callout[0], 1), 41, two ? 124 : 142, g.callout[0], 1, a);
+        if (g.callout[1][0]) text(callout_st(g.callout_style[1], g.callout[1], 1), 41, 156, g.callout[1], 1, a);
     }
 }
 static void draw_effects(void) {
@@ -1415,58 +1468,44 @@ static void draw_play(void) {
     draw_plunger();
     draw_hud();
     draw_effects();
-    if (g.paused) {
-        fill(0, 0, GW, GH, 0, 0, 0, 150);
-        text(8, 187, 130, "PAUSED", 1, 256);
-        text(6, 187, 166, "PRESS PLAY TO GO ON", 1, 256);
-        text(6, 187, 180, "RETURN + CENTRE QUITS", 1, 200);
-    }
 }
 static void draw_title(void) {
     blit_full(IMG_TITLE);
-    if ((g.t / 20) % 3 != 2) text(7, 187, 252, "PRESS PLAY", 1, 256);
-    text(3, 187, 280, "HIGH SCORE", 1, 256);
+    if ((g.t / 20) % 3 != 2) text(7, 187, 214, "PRESS PLAY", 1, 256);
     char t[24];
     cpy(t, save.hi[0].name), cat(t, "  ");
     { char n[16]; fmt_num(n, save.hi[0].score); cat(t, n); }
-    text(1, 187, 292, t, 1, 256);
+    text(6, 187, 276, t, 1, 256);
 }
 static void draw_over(void) {
     blit_full(IMG_OVER);
-    text(8, 187, 70, "GAME OVER", 1, 256);
-    text(3, 187, 120, "FINAL SCORE", 1, 256);
     char t[16]; fmt_num(t, g.final_score);
-    text(7, 187, 136, t, 1, 256);
-    if (qualifies(g.final_score)) text(11, 187, 190, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
+    text(20, 187, 180, t, 1, 256);
+    if (qualifies(g.final_score)) text(11, 187, 228, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
+    if (g.t > 90) text(6, 187, 270, "PRESS PLAY", 1, (g.t / 20) % 3 != 2 ? 256 : 0);
 }
 static void draw_thanks(void) {
     blit_full(IMG_THANKS);
     float ph = 0.5f + 0.5f * fsin(g.t * (2 * PI / 70));
-    text(9, 187, 246, "MORE BOARDS COMING!", 1, (int)(256 * (0.55f + 0.45f * ph)));
-    char t[32] = "FINAL SCORE ";
+    text(9, 187, 242, "MORE BOARDS COMING!", 1, (int)(256 * (0.55f + 0.45f * ph)));
+    char t[32] = "FINAL SCORE  ";
     { char n[16]; fmt_num(n, g.final_score); cat(t, n); }
-    text(6, 187, 280, t, 1, 256);
+    text(6, 187, 278, t, 1, 256);
 }
 static void draw_initials(void) {
-    blit_full(IMG_OVER);
-    text(7, 187, 40, "NEW HIGH SCORE!", 1, 256);
+    blit_full(IMG_INIT);
     char t[16]; fmt_num(t, g.final_score);
-    text(0, 187, 76, t, 1, 256);
-    text(3, 187, 104, "ENTER YOUR INITIALS", 1, 256);
+    text(0, 187, 36, t, 1, 256);
     for (int i = 0; i < 3; ++i) {
         char c[2] = { g.initials[i], 0 };
-        int on = i != g.initials_pos || (g.t / 12) & 1 || 1;
-        if (on) text(i == g.initials_pos ? 7 : 12, 187 + (i - 1) * 30, 130, c, 1, i < g.initials_pos ? 200 : 256);
-        if (i == g.initials_pos) fill(187 + (i - 1) * 30 - 7, 150, 187 + (i - 1) * 30 + 7, 152, 255, 215, 90, (g.t / 12) & 1 ? 256 : 90);
+        int x = 187 + (i - 1) * 36;
+        text(i == g.initials_pos ? 19 : 12, x, 86, c, 1, i < g.initials_pos ? 200 : 256);
+        if (i == g.initials_pos) fill(x - 10, 120, x + 10, 123, 255, 215, 90, (g.t / 12) & 1 ? 256 : 90);
     }
-    text(6, 187, 180, "WHEEL OR PREV / NEXT: LETTER", 1, 220);
-    text(6, 187, 193, "CENTRE: NEXT LETTER", 1, 220);
-    text(3, 187, 222, "HIGH SCORES", 1, 256);
     for (int i = 0; i < HISCORES; ++i) {
-        char row[32];
-        cpy(row, save.hi[i].name), cat(row, "  ");
-        char n[16]; fmt_num(n, save.hi[i].score); cat(row, n);
-        text(1, 187, 236 + i * 12, row, 1, 220);
+        text(6, 137, 182 + 22 * i, save.hi[i].name, 0, 220);
+        char n[16]; fmt_num(n, save.hi[i].score);
+        text(6, 247, 182 + 22 * i, n, 1, 220);
     }
 }
 const unsigned *game_render(void) {
@@ -1486,7 +1525,7 @@ const unsigned *game_render(void) {
             fb[i] = (unsigned)((r > 255 ? 255 : r) << 16 | (gg > 255 ? 255 : gg) << 8 | (b > 255 ? 255 : b));
         }
     }
-    if (g.shake_t && !g.paused) {
+    if (g.shake_t) {
         int dx = (int)(rnd() % 5) - 2, dy = (int)(rnd() % 5) - 2;
         for (int y = 0; y < GH; ++y) {
             int sy = y - dy;
@@ -1509,7 +1548,7 @@ float game_play_seconds(void) { return g.play_s; }
 void game_cheat(int what, int value) {
     if (what == 0) g.score = (unsigned)value;
     if (what == 1) for (int i = 0; i < MAXB; ++i) if (g.b[i].on) g.b[i].x = (float)(value >> 16), g.b[i].y = (float)(value & 0xffff), g.b[i].vx = 0, g.b[i].vy = 0, g.b[i].launched = 1;
-    if (what == 2) g.state = value, g.t = 0, g.final_score = g.score;
+    if (what == 2) { g.final_score = g.score; if (value == ST_INITIALS) to_initials(); else g.state = value, g.t = 0; }
     if (what == 3) { if (!g.gate_open) open_gate(); g.gate_t = value; }
     if (what == 4) g.laugh_t = value;
     if (what == 5) g.jaw = 1, g.dome_hits = 3;
@@ -1530,13 +1569,13 @@ void game_bot(void) {
             if (!bot_plunge && !g.plunging && !g.autoplunge && b->vy == 0) bot_plunge = 25 + (int)(rnd() % 50), game_input("k d 171");
             continue;
         }
-        if (b->y > 255 && b->y < 298) {
+        if (b->y > 267 && b->y < 310) {
             int s = b->x > CX;
             float fx = s ? 220 - b->x : b->x - 138; /* along the flipper from its pivot */
             /* look a little ahead */
             float ax = b->x + b->vx * 0.03f, ay = b->y + b->vy * 0.03f;
             float fa = s ? 220 - ax : ax - 138;
-            if (b->vy > 15 && fa > 10 && fa < 32 && ay > 262 && (rnd() % 100) < 85) want[s] = 1;
+            if (b->vy > 15 && fa > 10 && fa < 32 && ay > 274 && (rnd() % 100) < 85) want[s] = 1;
             (void)fx;
         }
     }

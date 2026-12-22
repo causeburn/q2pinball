@@ -63,7 +63,8 @@ static const short *music_pcms[BOARDS];           /* one piece of music a board 
 static int music_lens[BOARDS];
 static volatile int music_board;
 static volatile int music_on, music_rate = 65536; /* Q16, 1.0 = as recorded */
-static volatile int music_vol = 150;              /* 0..256 */
+#define MUSIC_VOL 150                             /* 0..256 */
+static volatile int music_vol = MUSIC_VOL;
 static volatile int soft_gain = 65536;
 static unsigned music_pos_hi;                     /* frame */
 static unsigned music_pos_lo;                     /* Q16 fraction */
@@ -385,6 +386,7 @@ static struct {
     int initials_pos, initials_slot;
     char initials[4];
     int wheel_acc;
+    int intro_t; /* frames until the music is at full volume: Heaven's intro plays alone first */
     /* volume */
     int volume, vol_req;
     float play_s;
@@ -522,6 +524,7 @@ static void close_gate(void) {
     }
 }
 
+#define MUSIC_IN 60 /* frames the music takes to fade in after an intro */
 /* a board loads in: a new game's first, or the next one through the gate */
 static void start_board(int board) {
     g.board = board, music_board = board;
@@ -539,7 +542,8 @@ static void start_board(int board) {
     g.f[0].glow = g.f[1].glow = 0;
     g.esmile_t = 0, g.star_hits = 0, g.cup_flash = 0;
     music_rate = 65536;
-    music_on = 1;
+    g.intro_t = board == HEAVEN ? SOUNDS[SND_HEAVEN_INTRO].len / (24000 / 60) + MUSIC_IN : 0;
+    music_on = !g.intro_t;
     sfx(board == HEAVEN ? SND_HEAVEN_INTRO : SND_SOUL, 256, 187);
     serve(0);
 }
@@ -1152,7 +1156,7 @@ static void set_paused(int p) {
     sfx(SND_ROLLOVER, 160, 187);
 }
 static void select_board(int d) {
-    g.sel = (g.sel + d + BOARDS) % BOARDS, g.wheel_acc = 0;
+    g.sel = (g.sel + d + BOARDS) % BOARDS;
     sfx(SND_ROLLOVER, 200, g.sel ? 263 : 112);
 }
 void game_input(const char *m) {
@@ -1174,11 +1178,6 @@ void game_input(const char *m) {
             g.wheel_acc += v;
             while (g.wheel_acc >= 40) g.wheel_acc -= 40, g.initials[g.initials_pos] = g.initials[g.initials_pos] <= 'A' ? 'Z' : g.initials[g.initials_pos] - 1;
             while (g.wheel_acc <= -40) g.wheel_acc += 40, g.initials[g.initials_pos] = g.initials[g.initials_pos] >= 'Z' ? 'A' : g.initials[g.initials_pos] + 1;
-            return;
-        }
-        if (g.state == ST_SELECT) {
-            g.wheel_acc += v;
-            if (g.wheel_acc >= 40 || g.wheel_acc <= -40) select_board(g.wheel_acc > 0 ? -1 : 1);
             return;
         }
         if (g.state != ST_PLAY || !g.paused) return; /* the wheel sets the volume only on the pause screen */
@@ -1208,7 +1207,7 @@ void game_input(const char *m) {
     }
     switch (g.state) {
     case ST_TITLE:
-        if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) g.state = ST_SELECT, g.t = 0, g.wheel_acc = 0, sfx(SND_ROLLOVER, 200, 187);
+        if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) g.state = ST_SELECT, g.t = 0, sfx(SND_ROLLOVER, 200, 187);
         break;
     case ST_SELECT:
         if (!down) break;
@@ -1425,7 +1424,9 @@ static void step_effects(void) {
 int game_step(void) {
     ++g.frame;
     if (g.ret_down && ++g.ret_t >= 60) { music_on = 0; return 1; }
-    if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = !g.paused;
+    if (g.intro_t) --g.intro_t;
+    music_vol = g.intro_t < MUSIC_IN ? MUSIC_VOL * (MUSIC_IN - g.intro_t) / MUSIC_IN : 0;
+    if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = !g.paused && g.intro_t < MUSIC_IN;
     ++g.t;
     switch (g.state) {
     case ST_PLAY: if (!g.paused) step_play(); break;

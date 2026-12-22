@@ -185,6 +185,7 @@ sinfo = []
 for f in SOUNDS:
     d = pcm(os.path.join(SND, f), 1)
     if f.startswith('heaven/'): d = trim(d)
+    if f == 'heaven/intro.mp3': d = np.clip(np.frombuffer(d, np.int16) * 1.7, -32767, 32767).astype('<i2').tobytes()  # as loud as soul.mp3
     if len(d) % 4: d += b'\0' * (4 - len(d) % 4)
     o = add(np.frombuffer(d, np.uint32))
     n = 'SND_' + os.path.splitext(f)[0].upper().replace('/', '_')

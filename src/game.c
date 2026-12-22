@@ -1,4 +1,4 @@
-/* Q2 Pinball, level 1: Inferno. The table, its rules, its drawing and its sound mixer.
+/* Q2 Pinball: the boards (1 Inferno, 2 Heaven), their rules, their drawing and the sound mixer.
  *
  * Everything here is plain C with no library calls, so the same file runs on the Q2 (q2.c) and
  * in the PC test harness (host.c). The art is baked by tools/gen_assets.py into build/assets.bin
@@ -55,26 +55,30 @@ static void cat_int(char *out, int v) { char t[16]; fmt_num(t, (unsigned)v); cat
 
 /* ---------------------------------------------------------------- sound: events to the mixer */
 #define VOICES 14
-typedef struct { int snd, pos, vol, pan; } voice_t; /* vol 0..256, pan -128..128 */
+typedef struct { int snd, pos, vol, pan, rate; } voice_t; /* pos and rate Q12, vol 0..256, pan -128..128 */
 static voice_t voices[VOICES];
-static struct { int snd, vol, pan; } sq[64];
+static struct { int snd, vol, pan, rate; } sq[64];
 static volatile unsigned sq_head, sq_tail;
-static const short *music_pcm;
-static int music_frames;
+static const short *music_pcms[BOARDS];           /* one piece of music a board */
+static int music_lens[BOARDS];
+static volatile int music_board;
 static volatile int music_on, music_rate = 65536; /* Q16, 1.0 = as recorded */
-static volatile int music_vol = 150;              /* 0..256 */
+#define MUSIC_VOL 150                             /* 0..256 */
+static volatile int music_vol = MUSIC_VOL;
 static volatile int soft_gain = 65536;
 static unsigned music_pos_hi;                     /* frame */
 static unsigned music_pos_lo;                     /* Q16 fraction */
 static int music_fade = 256;
 
-static void sfx(int snd, int vol, float x) {
+static void sfx_rate(int snd, int vol, float x, int rate) { /* rate: 4096 is as recorded */
     unsigned h = sq_head;
     if (h - __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) >= 64) return;
     sq[h & 63].snd = snd, sq[h & 63].vol = clampi(vol, 0, 256);
     sq[h & 63].pan = clampi((int)((x - 187.f) * 0.5f), -90, 90);
+    sq[h & 63].rate = rate;
     __atomic_store_n(&sq_head, h + 1, __ATOMIC_RELEASE);
 }
+static void sfx(int snd, int vol, float x) { sfx_rate(snd, vol, x, 4096); }
 /* alternating sets: the same event plays the next file of its set each time */
 static int alt_flip, alt_plunger, alt_bumper, alt_drain;
 static void sfx_flipper(float x) { sfx(alt_flip++ & 1 ? SND_FLIPPERUP5 : SND_FLIPPERUP2, 200, x); }
@@ -85,7 +89,7 @@ static void sfx_bumper(float x) {
 }
 static void sfx_drain(void) { sfx(alt_drain++ & 1 ? SND_DRAIN7 : SND_DRAIN1, 240, 179); }
 
-void game_set_music(const short *pcm, int frames) { music_pcm = pcm, music_frames = frames; }
+void game_set_music(int board, const short *pcm, int frames) { music_lens[board] = frames, music_pcms[board] = pcm; }
 void game_set_gain(const char *a) {
     if (!a || a[0] == 'h') { soft_gain = 65536; return; }
     int v = 0;
@@ -104,15 +108,19 @@ void game_mix(short *out, int frames) {
         if (best < 0) { /* all busy: the one furthest through */
             float most = -1;
             for (int i = 0; i < VOICES; ++i) {
-                float f = (float)voices[i].pos / (float)SOUNDS[voices[i].snd].len;
+                float f = (float)voices[i].pos / 4096.f / (float)SOUNDS[voices[i].snd].len;
                 if (f > most) most = f, best = i;
             }
         }
         voices[best].snd = sq[t & 63].snd, voices[best].pos = 0;
-        voices[best].vol = sq[t & 63].vol ? sq[t & 63].vol : 1, voices[best].pan = sq[t & 63].pan;
+        voices[best].vol = sq[t & 63].vol ? sq[t & 63].vol : 1, voices[best].pan = sq[t & 63].pan, voices[best].rate = sq[t & 63].rate;
         __atomic_store_n(&sq_tail, t + 1, __ATOMIC_RELEASE);
     }
     int half = (frames + 1) / 2;
+    static int cur;
+    if (cur != music_board) cur = music_board, music_pos_hi = music_pos_lo = 0;
+    const short *music_pcm = music_pcms[cur];
+    int music_frames = music_lens[cur];
     int mon = music_on && music_pcm, mrate = music_rate, mvol = music_vol, g = soft_gain;
     for (int i = 0; i < half; ++i) {
         int L = 0, R = 0;
@@ -120,10 +128,13 @@ void game_mix(short *out, int frames) {
             voice_t *c = &voices[v];
             if (!c->vol) continue;
             const short *s = (const short *)(A + SOUNDS[c->snd].off);
-            int x = s[c->pos] * c->vol >> 8;
+            int at = c->pos >> 12, len = SOUNDS[c->snd].len;
+            int x = s[at];
+            if (at + 1 < len) x += (s[at + 1] - x) * (c->pos & 4095) >> 12;
+            x = x * c->vol >> 8;
             L += x * (128 - (c->pan > 0 ? c->pan : 0)) >> 7;
             R += x * (128 + (c->pan < 0 ? c->pan : 0)) >> 7;
-            if (++c->pos >= SOUNDS[c->snd].len) c->vol = 0;
+            if ((c->pos += c->rate) >> 12 >= len) c->vol = 0;
         }
         L = L * 200 >> 8, R = R * 200 >> 8;
         /* the music fades in and out over about a fifth of a second */
@@ -150,7 +161,8 @@ void game_mix(short *out, int frames) {
 }
 
 /* ---------------------------------------------------------------- the table's shapes */
-enum { K_WALL, K_RUBBER, K_BUMPER, K_SLING, K_KICKER, K_LEDGE, K_DOME, K_GATE, K_ONEWAY, K_CUP, K_RAIL, K_POST, K_DOOR, K_DROP };
+enum { K_WALL, K_RUBBER, K_BUMPER, K_SLING, K_KICKER, K_LEDGE, K_DOME, K_GATE, K_ONEWAY, K_CUP, K_RAIL, K_POST, K_DOOR, K_DROP,
+       K_HARP, K_GLASS, K_STAIR };
 typedef struct { float ax, ay, bx, by, r; unsigned char kind, id; } seg_t;
 typedef struct { float x, y, r; unsigned char kind, id; } circ_t;
 static seg_t segs[200];
@@ -166,7 +178,8 @@ static int ncirc;
 #define DROP_X 110.f
 #define DROP_Y 219.f
 #define DOME_X 179.f
-#define DOME_Y 131.f
+static float dome_y; /* the skull dome's centre, or the seraph's */
+#define DOME_Y dome_y
 #define DOME_R 24.f
 #define DRAIN_Y 332.f
 
@@ -191,7 +204,7 @@ static void circ(float x, float y, float r, int kind, int id) {
     c->x = x, c->y = y, c->r = r, c->kind = (unsigned char)kind, c->id = (unsigned char)id;
 }
 enum { B_SNAKE, B_TEAL, B_PYRAMID, B_STAR, BUMPERS };
-static int door_seg, dome_circ, kicker_seg;
+static int kicker_seg;
 /* the right bone kicker turns slowly about its centre (one turn in KICK_TURN frames) */
 #define KICK_CX 246.f
 #define KICK_CY 166.f
@@ -205,7 +218,53 @@ static void place_kicker(void) {
     k->ax = KICK_CX + KICK_HX * c - KICK_HY * sn, k->ay = KICK_CY + KICK_HX * sn + KICK_HY * c;
     k->bx = 2 * KICK_CX - k->ax, k->by = 2 * KICK_CY - k->ay;
 }
-static void build_table(void) {
+/* the stairway's centre line in Heaven: a cubic from its foot up to the gate */
+static void stair_at(float t, float side, float *x, float *y) { /* side: px to the right of the way up */
+    static const float P[4][2] = { { 243, 203 }, { 268, 136 }, { 244, 80 }, { 195, 66 } };
+    float u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    float dx = u * u * (P[1][0] - P[0][0]) + 2 * u * t * (P[2][0] - P[1][0]) + t * t * (P[3][0] - P[2][0]);
+    float dy = u * u * (P[1][1] - P[0][1]) + 2 * u * t * (P[2][1] - P[1][1]) + t * t * (P[3][1] - P[2][1]);
+    float l = fsqrt(dx * dx + dy * dy);
+    *x = a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0] - side * dy / l;
+    *y = a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1] + side * dx / l;
+}
+#define STAIR_W 10.1f
+#define SUN_Y 214.f
+static const float GLASS_X[3] = { 150, 179, 208 };
+static void build_heaven(void) {
+    dome_y = 124;
+    /* the pearly gate, solid all round, with a peaked roof the ball rolls off */
+    static const float gate[] = { 166, 57, 157.8f, 57, 157.8f, 28, 179, 21.5f, 200.2f, 28, 200.2f, 57, 192, 57 };
+    poly(gate, 7, 0, 1, K_GATE, 0);
+    seg(166, 57, 192, 57, 1, K_DOOR, 0);
+    /* the stairway: a solid inner rail, and an outer rail that lets a ball from above drop onto the steps */
+    float ix, iy, ox, oy;
+    stair_at(0, -STAIR_W, &ix, &iy), stair_at(0, STAIR_W, &ox, &oy);
+    circ(ix, iy, 2.8f, K_POST, 0), circ(ox, oy, 2.8f, K_POST, 0);
+    seg(ox, oy, 277, 217, 1, K_WALL, 0); /* the cloud bank's underside */
+    for (int k = 1; k <= 18; ++k) {
+        float x, y;
+        stair_at(k / 18.f, -STAIR_W, &x, &y), seg(ix, iy, x, y, 1.3f, K_WALL, 0), ix = x, iy = y;
+        stair_at(k / 18.f, STAIR_W, &x, &y), seg(ox, oy, x, y, 1.3f, K_STAIR, 0), ox = x, oy = y;
+    }
+    seg(277, 72, 256, 111, 1, K_WALL, 0); /* the bank's top, sloping onto the steps */
+    /* three clouds, the seraph, the sun */
+    circ(116, 48, 16, K_BUMPER, B_SNAKE);
+    circ(139, 87, 14, K_BUMPER, B_TEAL);
+    circ(105, 88, 14, K_BUMPER, B_PYRAMID);
+    circ(DOME_X, DOME_Y, DOME_R, K_DOME, 0);
+    circ(179, SUN_Y, 7, K_BUMPER, B_STAR);
+    static const float harp[] = { 84, 113, 97, 118, 106, 126, 109, 136, 113, 148, 109, 160, 99, 171, 84, 181 };
+    poly(harp, 8, 0, 2.2f, K_HARP, 0);
+    for (int k = 0; k < 3; ++k) seg(GLASS_X[k], 183, GLASS_X[k], 188, 5.8f, K_GLASS, k);
+    /* the angel-wing slings: they kick off the long side */
+    for (int k = 0; k < 2; ++k) {
+        float a = k ? 245 : 113, d = k ? 227 : 131;
+        seg(a, 243, d, 272, 1.4f, K_SLING, k);
+        seg(a, 243, a, 262, 1.4f, K_WALL, 0), seg(a, 262, d, 272, 1.4f, K_WALL, 0);
+    }
+}
+static void build_table(int board) {
     nseg = ncirc = 0;
     /* the outer wall: left side, the two rounded top corners, the right side (the plunger lane's) */
     seg(84, DRAIN_Y + 10, 84, 52, 0, K_WALL, 0);
@@ -216,6 +275,15 @@ static void build_table(void) {
     /* the plunger lane's wall and the one-way flap at its top */
     seg(278, 70, 278, DRAIN_Y + 10, 1.5f, K_WALL, 0);
     seg(291, 57, 279.2f, 69.5f, 0.5f, K_ONEWAY, 0);
+    /* outlane guides, their posts, and the inlane rails */
+    seg(97, 240, 97, 273, 1.3f, K_WALL, 0);
+    seg(261, 240, 261, 273, 1.3f, K_WALL, 0);
+    circ(97, 240, 2.6f, K_POST, 1);
+    circ(261, 240, 2.6f, K_POST, 2);
+    seg(99, 274, 134, 294, 3.7f, K_RAIL, 0);
+    seg(259, 274, 224, 294, 3.7f, K_RAIL, 1);
+    if (board == HEAVEN) { build_heaven(); return; }
+    dome_y = 131;
     /* the left wall's bone ledge */
     static const float notch[] = { 84, 150, 92, 160, 104, 168, 108, 178, 104, 190, 92, 198, 84, 206 };
     poly(notch, 7, 0, 2.6f, K_LEDGE, 0);
@@ -227,7 +295,6 @@ static void build_table(void) {
     poly(gate_r, 3, 0, 1, K_GATE, 0);
     seg(166, 48, 171, 48, 1, K_GATE, 0);
     seg(187, 48, 192, 48, 1, K_GATE, 0);
-    door_seg = nseg;
     seg(171, 48, 187, 48, 1, K_DOOR, 0);
     /* the 3X and 5X cups: horseshoes open at the top */
     arc(147, 78, 10, 7.5f, 0, PI, 8, 2, K_CUP, 0);
@@ -238,7 +305,6 @@ static void build_table(void) {
     static const float pyr[] = { 243, 81, 260, 109, 226, 109 };
     poly(pyr, 3, 1, 1, K_BUMPER, B_PYRAMID);
     /* the skull dome (solid while the gate is closed) */
-    dome_circ = ncirc;
     circ(DOME_X, DOME_Y, DOME_R, K_DOME, 0);
     /* the right bone kicker, its rubber facing up and left, and the post under the EXTRA hole */
     kicker_seg = nseg;
@@ -250,17 +316,10 @@ static void build_table(void) {
     /* the skull drop target below the bone ledge (the red line bumpers are gone) */
     circ(DROP_X, DROP_Y, 5, K_DROP, 0);
     circ(246, 208, 2.6f, K_POST, 0);
-    /* outlane guides, their posts, and the black inlane rails */
-    seg(97, 240, 97, 273, 1.3f, K_WALL, 0);
-    seg(261, 240, 261, 273, 1.3f, K_WALL, 0);
-    circ(97, 240, 2.6f, K_POST, 1);
-    circ(261, 240, 2.6f, K_POST, 2);
-    seg(99, 274, 134, 294, 3.7f, K_RAIL, 0);
-    seg(259, 274, 224, 294, 3.7f, K_RAIL, 1);
 }
 
 /* ---------------------------------------------------------------- game state */
-enum { ST_TITLE, ST_PLAY, ST_OVER, ST_THANKS, ST_INITIALS };
+enum { ST_TITLE, ST_PLAY, ST_OVER, ST_THANKS, ST_INITIALS, ST_SELECT };
 #define MAXB 4
 #define TRAIL 10
 typedef struct {
@@ -278,11 +337,18 @@ typedef struct {
 } ball_t;
 typedef struct { float px, py, ang, w; int s, held, glow; } flip_t;
 enum { H_SOUL, H_EXTRA, H_CUP3, H_CUP5, H_DOME, H_GATE, HOLES };
-static const float HOLE_X[4] = { 116, 256, 147, 211 }, HOLE_Y[4] = { 144, 220, 79.5f, 79.5f };
+/* Heaven's trumpet and dove holes take the SOUL and EXTRA holes' places; it has no cups */
+static const float HOLES_X[BOARDS][4] = { { 116, 256, 147, 211 }, { 112, 254, -50, -50 } };
+static const float HOLES_Y[BOARDS][4] = { { 144, 220, 79.5f, 79.5f }, { 199, 222, -50, -50 } };
+#define HOLE_X HOLES_X[g.board]
+#define HOLE_Y HOLES_Y[g.board]
 
 static struct {
     int state, t;          /* state, frames in it */
     int ret_down, ret_t, centre_down, quit;
+    int board, sel;        /* the board in play, the one lit on the select screen */
+    int glass[3], glass_t; /* Heaven's stained glass: down; frames until all three come back */
+    int stairs, harp_t;    /* steps lit (0..STEPS), frames the harp's strings shake */
     int paused;
     int drop_dn, drop_t;   /* the skull drop target: down, frames until it pops back up */
     ball_t b[MAXB];
@@ -320,6 +386,7 @@ static struct {
     int initials_pos, initials_slot;
     char initials[4];
     int wheel_acc;
+    int intro_t; /* frames until the music is at full volume: Heaven's intro plays alone first */
     /* volume */
     int volume, vol_req;
     float play_s;
@@ -374,8 +441,12 @@ static void flash(int frames, int k) { g.flash_t = frames, g.flash_k = k; }
 
 /* ---------------------------------------------------------------- scoring */
 static void open_gate(void);
+#define POINTS 2 /* every score, on every board, is worth this many times its number in the code */
+#define GATE_STEP 100000u
+#define STEPS 13
 static void award(unsigned pts, float x, float y) {
     if (g.tilted || g.state != ST_PLAY) return;
+    pts *= POINTS;
 #ifdef HOST
     { extern void host_award(unsigned); host_award(pts); }
 #endif
@@ -431,7 +502,7 @@ static void serve(int auto_launch) {
 
 static void open_gate(void) {
     g.gate_open = 1, g.gate_t = 30 * 60;
-    sfx(SND_GATE3, 256, 179);
+    sfx(g.board == HEAVEN ? SND_HEAVEN_BELL : SND_GATE3, 256, 179);
     callout("GATE", 8, "OPEN!", 8, 120);
     flash(10, 140), shake(12);
     /* the dome sinks: a ball inside comes out */
@@ -440,9 +511,11 @@ static void open_gate(void) {
 }
 static void close_gate(void) {
     g.gate_open = 0;
-    g.gate_at = g.score + 100000;
+    g.gate_at = g.score + GATE_STEP;
+    g.stairs = 0;
     sfx(SND_GATE3, 200, 179);
     callout("GATE", 8, "CLOSED", 8, 100);
+    if (g.board == HEAVEN) return; /* the seraph never sinks */
     /* the dome rises: a ball where it stands is pushed out below it */
     for (int i = 0; i < MAXB; ++i) {
         ball_t *b = &g.b[i];
@@ -451,24 +524,36 @@ static void close_gate(void) {
     }
 }
 
-static void start_game(void) {
+#define MUSIC_IN 60 /* frames the music takes to fade in after an intro */
+/* a board loads in: a new game's first, or the next one through the gate */
+static void start_board(int board) {
+    g.board = board, music_board = board;
+    build_table(board);
     for (int i = 0; i < MAXB; ++i) g.b[i].on = 0;
-    g.state = ST_PLAY, g.t = 0, g.paused = 0, g.drop_dn = 0;
-    g.score = 0, g.gate_at = 100000, g.next_extra = 60000;
-    g.ball_no = 1, g.balls_left = 2, g.extra_balls = 0;
-    g.bonus = 0, g.bonus_x = 1;
+    g.drop_dn = 0;
     g.lane[0] = g.lane[1] = 0, g.special_lit = 0;
-    for (int i = 0; i < 3; ++i) g.blane[i] = g.star[i] = 0;
+    for (int i = 0; i < 3; ++i) g.blane[i] = g.star[i] = g.glass[i] = 0;
     g.kick[0] = 1, g.kick[1] = 0;
     g.dome_hits = g.jaw = g.locks = g.multiball = g.souls = 0;
-    g.gate_open = 0, g.extra_lit = 0, g.save_t = 0, g.cup_t = 0, g.combo = 0, g.combo_t = 0;
+    g.gate_open = 0, g.gate_at = g.score + GATE_STEP, g.stairs = 0, g.harp_t = 0;
+    g.save_t = 0, g.cup_t = 0, g.combo = 0, g.combo_t = 0;
     g.tilted = 0, g.nudges = 0, g.ending = 0, g.laugh_t = 0, g.entering = 0;
+    g.plunging = 0, g.pull = 0;
     g.f[0].glow = g.f[1].glow = 0;
-    g.play_s = 0, g.esmile_t = 0, g.star_hits = 0, g.cup_flash = 0;
+    g.esmile_t = 0, g.star_hits = 0, g.cup_flash = 0;
     music_rate = 65536;
-    music_on = 1;
-    sfx(SND_SOUL, 256, 187); /* the board loads in */
+    g.intro_t = board == HEAVEN ? SOUNDS[SND_HEAVEN_INTRO].len / (24000 / 60) + MUSIC_IN : 0;
+    music_on = !g.intro_t;
+    sfx(board == HEAVEN ? SND_HEAVEN_INTRO : SND_SOUL, 256, 187);
     serve(0);
+}
+static void start_game(int board) {
+    g.state = ST_PLAY, g.t = 0, g.paused = 0;
+    g.score = 0, g.next_extra = 60000;
+    g.ball_no = 1, g.balls_left = 2, g.extra_balls = 0, g.extra_lit = 0;
+    g.bonus = 0, g.bonus_x = 1;
+    g.play_s = 0;
+    start_board(board);
 }
 static void next_ball(void) {
     g.ending = 0, g.tilted = 0, g.nudges = 0;
@@ -511,13 +596,13 @@ static void store_initials(void) {
 static float hit_ny; /* the last contact's normal, y: > 0 below the thing hit */
 static void hit(int kind, int id, float impact, ball_t *b) {
     float x = b->x, y = b->y;
-    int quiet = impact < 60;
+    int quiet = impact < 60, centre = g.board == HEAVEN ? SND_STARROLLOVER : SND_SKULLHIT;
     switch (kind) {
     case K_BUMPER:
         if (g.bump_cool[id]) break;
         g.bump_cool[id] = 6, g.hit_flash[id] = 10;
         sfx_bumper(x);
-        spark_burst(x, y, 10, id == B_TEAL ? 0x40c0ff : 0xff8020);
+        spark_burst(x, y, 10, g.board == HEAVEN ? 0xffe090 : id == B_TEAL ? 0x40c0ff : 0xff8020);
         award(15, x, y);
         g.bonus += 3;
         if (id == B_STAR && ++g.star_hits >= 3) { /* three hits on the star relight the kickbacks */
@@ -553,26 +638,26 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         if (g.dome_cool || impact < 120) break;
         g.dome_cool = 30;
         if (hit_ny < 0.55f) { /* a glancing blow off the dome's glass */
-            sfx(SND_SKULLHIT, 120, x);
+            if (g.board == HEAVEN) sfx(SND_BALLCOLLISION3, 160, x); else sfx(SND_SKULLHIT, 120, x);
             award(20, x, y);
             break;
         }
         /* a shot into the skull's face */
         shake(6);
         if (g.multiball) {
-            if (g.jackpot_t) { sfx(SND_SKULLHIT, 200, x); award(100, x, y); break; }
+            if (g.jackpot_t) { sfx(centre, 200, x); award(100, x, y); break; }
             ++g.jackpots;
             g.jackpot_t = 600; /* relit after 10 s */
             sfx(SND_JACKPOT, 256, x);
-            callout("JACKPOT", 9, "2,500", 7, 120);
+            callout("JACKPOT", 9, "5,000", 7, 120);
             flash(8, 160), shake(18);
             award(2500, x, y);
             shot(x, y);
         } else if (!g.jaw) {
-            sfx(SND_SKULLHIT, 230, x);
+            sfx(centre, 230, x);
             ++g.dome_hits;
             award_shot(100, x, y);
-            if (g.dome_hits >= 3) g.jaw = 1, sfx(SND_SKULLJAWDROP, 256, x), callout("LOCK", 7, "IS LIT", 6, 90);
+            if (g.dome_hits >= 3) g.jaw = 1, sfx(g.board == HEAVEN ? SND_SPECIALTARGET : SND_SKULLJAWDROP, 256, x), callout("LOCK", 7, "IS LIT", 6, 90);
         }
         break;
     case K_DROP:
@@ -587,9 +672,33 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         if (g.door_cool || quiet) break;
         g.door_cool = 10;
         sfx(SND_DOORCLANG, clampi((int)impact / 2, 60, 256), x);
-        spark_burst(x, 48, 12, 0xffa030);
+        spark_burst(x, g.board == HEAVEN ? 57 : 48, 12, 0xffa030);
         award(20, x, y);
         break;
+    case K_HARP: { /* the shorter strings at the top sound higher */
+        if (quiet || g.ledge_cool) break;
+        static const int RATE[6] = { 6144, 5120, 4608, 4096, 3413, 3072 };
+        g.ledge_cool = 12, g.harp_t = 40;
+        sfx_rate(SND_HEAVEN_HARPSTRING, clampi((int)impact / 2, 90, 256), x, RATE[clampi((int)(y - 113) / 12, 0, 5)]);
+        award(25, x, y);
+        break;
+    }
+    case K_GLASS:
+        if (g.glass[id]) break;
+        g.glass[id] = 1, g.glass_t = 90;
+        sfx(SND_HEAVEN_DING, 230, x);
+        spark_burst(GLASS_X[id], 184, 10, 0xa0d0ff);
+        award_shot(75, x, y);
+        g.bonus += 15;
+        if (g.glass[0] && g.glass[1] && g.glass[2]) {
+            if (g.bonus_x < 5) ++g.bonus_x;
+            char t[8] = "";
+            cat_int(t, g.bonus_x), cat(t, "X");
+            award(200, x, y - 12);
+            callout("BONUS", 4, t, 7, 90);
+        }
+        break;
+    case K_STAIR:
     case K_CUP: case K_RAIL: case K_WALL: case K_POST: case K_RUBBER: case K_GATE: case K_ONEWAY:
         if (impact > 70 && !g.coll_cool) {
             g.coll_cool = 4;
@@ -619,6 +728,9 @@ static float collide_seg(ball_t *b, const seg_t *s, float e, float *nx_, float *
     float nx, ny;
     if (d < 1e-4f) nx = -dy, ny = dx, d = fsqrt(l2), nx /= d, ny /= d, d = 0;
     else nx = ex / d, ny = ey / d;
+    if (s->kind == K_STAIR) { /* solid only from inside, to a ball going out */
+        if ((b->x - s->ax) * -dy + (b->y - s->ay) * dx > 0 || b->vx * -dy + b->vy * dx <= 0) return -1;
+    }
     if (s->kind == K_ONEWAY) { /* solid only from above and to the left */
         if ((b->x - s->ax) * -0.70711f + (b->y - s->ay) * -0.70711f < 0) return -1;
     }
@@ -688,7 +800,7 @@ static void eject(ball_t *b) {
     case H_CUP5: b->y -= 3, b->vx = 95, b->vy = -170; break;
     case H_DOME:
         b->hidden = 0;
-        if (g.gate_open) b->x = DOME_X, b->y = DOME_Y, b->vx = frnd(-40, 40), b->vy = 80;
+        if (g.gate_open && g.board != HEAVEN) b->x = DOME_X, b->y = DOME_Y, b->vx = frnd(-40, 40), b->vy = 80;
         else b->x = DOME_X, b->y = DOME_Y + DOME_R + BR + 1, b->vx = frnd(-60, 60), b->vy = 160;
         break;
     }
@@ -704,7 +816,7 @@ static void hole_scored(ball_t *b, int where) {
     case H_SOUL:
         ++g.souls;
         g.bonus += 60;
-        { char t[12] = "X"; cat_int(t, g.souls); callout("SOUL", 12, t, 12, 80); }
+        { char t[12] = "X"; cat_int(t, g.souls); callout(g.board == HEAVEN ? "FANFARE" : "SOUL", 12, t, 12, 80); }
         award_shot(200, b->x, b->y);
         break;
     case H_EXTRA:
@@ -742,7 +854,7 @@ static void lock_ball(ball_t *b) {
         flash(12, 180), shake(20);
         g.save_t = 15 * 60;
     } else {
-        sfx(SND_BALLLOCK, 256, DOME_X);
+        sfx(g.board == HEAVEN ? SND_HEAVEN_BELL : SND_BALLLOCK, 256, DOME_X);
         char t[12] = "LOCK ";
         cat_int(t, g.locks);
         callout("BALL", 7, t, 7, 100);
@@ -750,13 +862,17 @@ static void lock_ball(ball_t *b) {
 }
 
 /* triggers: the ball's centre passing over them */
-enum { T_LANE0, T_LANE1, T_BL0, T_BL1, T_BL2, T_STAR0, T_STAR1, T_STAR2, T_SPECIAL, TRIGS };
-static const float TRIG[TRIGS][4] = {
+enum { T_LANE0, T_LANE1, T_BL0, T_BL1, T_BL2, T_STAR0, T_STAR1, T_STAR2, T_SPECIAL, T_STAIR, TRIGS };
+#define OFF_T { -20, -20, -19, -19 }
+#define TRIG TRIG_[g.board]
+static const float TRIG_[BOARDS][TRIGS][4] = { {
     { 143, 124, 157, 144 }, { 201, 124, 215, 144 },
     { 143, 189, 149, 205 }, { 176, 181, 182, 192 }, { 209, 189, 215, 205 },
     { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, { -20, -20, -19, -19 }, /* the stars are gone or solid now */
-    { 168, 71, 190, 93 },
-};
+    { 168, 71, 190, 93 }, OFF_T,
+}, {
+    OFF_T, OFF_T, OFF_T, OFF_T, OFF_T, OFF_T, OFF_T, OFF_T, OFF_T, { 186, 54, 202, 76 }, /* the top of the stairs */
+} };
 static void trigger(int t, ball_t *b) {
     if (g.tilted) return;
     float x = b->x, y = b->y;
@@ -799,12 +915,20 @@ static void trigger(int t, ball_t *b) {
             callout("KICK", 11, "BACKS LIT", 6, 90);
         }
         break;
+    case T_STAIR:
+        if (b->vx >= 0) break;
+        sfx(SND_SPECIALTARGET, 240, x);
+        award_shot(750, x, y + 10);
+        g.bonus += 60;
+        callout("STAIRS", 7, "CLIMBED", 6, 80);
+        shot(x, y + 10);
+        break;
     case T_SPECIAL:
         if (!g.special_lit) { sfx(SND_ROLLOVER, 160, x); award(50, x, y); break; }
         g.special_lit = 0;
         sfx(SND_SPECIALTARGET, 240, x);
         award_shot(750, x, y);
-        callout("SPECIAL", 9, "750", 7, 90);
+        callout("SPECIAL", 9, "1,500", 7, 90);
         shot(x, y);
         flash(6, 120);
         spark_burst(x, y, 16, 0xff3020);
@@ -823,6 +947,7 @@ static int ball_substep(ball_t *b) {
     for (int i = 0; i < nseg; ++i) {
         const seg_t *s = &segs[i];
         if (s->kind == K_DOOR && g.gate_open) continue;
+        if (s->kind == K_GLASS && g.glass[s->id]) continue;
         float mnx = s->ax < s->bx ? s->ax : s->bx, mxx = s->ax < s->bx ? s->bx : s->ax;
         float mny = s->ay < s->by ? s->ay : s->by, mxy = s->ay < s->by ? s->by : s->ay, m = BR + s->r;
         if (b->x < mnx - m || b->x > mxx + m || b->y < mny - m || b->y > mxy + m) continue;
@@ -837,7 +962,7 @@ static int ball_substep(ball_t *b) {
     }
     for (int i = 0; i < ncirc; ++i) {
         const circ_t *c = &circs[i];
-        if (c->kind == K_DOME && g.gate_open) continue;
+        if (c->kind == K_DOME && g.gate_open && g.board != HEAVEN) continue;
         if (c->kind == K_DROP && g.drop_dn) continue;
         float dx = b->x - c->x, dy = b->y - c->y, m = BR + c->r;
         if (dx > m || dx < -m || dy > m || dy < -m) continue;
@@ -880,7 +1005,8 @@ static int ball_substep(ball_t *b) {
         }
     }
     /* the gate, when open */
-    if (g.gate_open && b->y < 54 && b->x > 170 && b->x < 188 && !g.entering && !g.tilted) {
+    int through = g.board == HEAVEN ? b->y < 68 && b->y > 30 && b->x > 167 && b->x < 191 : b->y < 54 && b->x > 170 && b->x < 188;
+    if (g.gate_open && through && !g.entering && !g.tilted) {
         g.entering = 1;
         b->held = 100000, b->where = H_GATE, b->vx = b->vy = 0, b->hidden = 1;
         sfx(SND_GATEENTER, 256, b->x);
@@ -982,9 +1108,9 @@ static void ball_lost(ball_t *b) {
     g.multiball = 0;
     sfx_drain();
     g.laugh_t = 100;
-    sfx(SND_LAUGH1, 256, 179);
+    if (g.board != HEAVEN) sfx(SND_LAUGH1, 256, 179); /* the angel only looks sad */
     g.ending = 1, g.end_t = 0, g.bonus_shown = 0;
-    g.bonus_total = g.tilted ? 0 : (int)g.bonus * g.bonus_x;
+    g.bonus_total = g.tilted ? 0 : (int)g.bonus * g.bonus_x * POINTS;
     shake(8);
 }
 
@@ -1029,6 +1155,10 @@ static void set_paused(int p) {
     g.flash_t = g.shake_t = 0;
     sfx(SND_ROLLOVER, 160, 187);
 }
+static void select_board(int d) {
+    g.sel = (g.sel + d + BOARDS) % BOARDS;
+    sfx(SND_ROLLOVER, 200, g.sel ? 263 : 112);
+}
 void game_input(const char *m) {
     int down, k = key_code(m, &down);
     if (m[0] == 'v' && m[1] == ' ') { /* the Q2's volume, and the output's soft gain */
@@ -1062,6 +1192,7 @@ void game_input(const char *m) {
     if (k == KEY_RETURN) {
         /* a quick tap (released before the hold quits) pauses or resumes */
         if (!down && g.ret_down && g.ret_t < 40 && g.state == ST_PLAY && !g.ending && !g.entering) set_paused(!g.paused);
+        if (!down && g.ret_down && g.ret_t < 40 && g.state == ST_SELECT) to_title();
         if (!down || !g.ret_down) g.ret_t = 0;
         g.ret_down = down;
         return;
@@ -1076,7 +1207,12 @@ void game_input(const char *m) {
     }
     switch (g.state) {
     case ST_TITLE:
-        if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) start_game();
+        if (down && g.t > 20 && (k == KEY_PLAY || k == KEY_CENTRE)) g.state = ST_SELECT, g.t = 0, sfx(SND_ROLLOVER, 200, 187);
+        break;
+    case ST_SELECT:
+        if (!down) break;
+        if (k == KEY_PREV || k == KEY_NEXT) select_board(k == KEY_NEXT ? 1 : -1);
+        else if (g.t > 10 && (k == KEY_PLAY || k == KEY_CENTRE)) start_game(g.sel);
         break;
     case ST_PLAY:
         if (g.paused) {
@@ -1130,7 +1266,7 @@ int game_volume_request(void) { int v = g.vol_req; g.vol_req = -1; return v; }
 void game_init(const game_save_t *loaded, unsigned seed) {
     mset(&g, 0, sizeof g);
     rng = seed ? seed : 1;
-    build_table();
+    build_table(0);
     for (int s = 0; s < 2; ++s) {
         g.f[s].px = s ? 220.f : 138.f, g.f[s].py = 298.f, g.f[s].s = s ? -1 : 1, g.f[s].ang = FLIP_A_DN;
     }
@@ -1175,9 +1311,11 @@ static void step_play(void) {
         for (int k = 0; k < SUB; ++k) {
             step_flippers();
             move_flippers();
-            kick_ang += 2 * PI / (KICK_TURN * SUB);
-            if (kick_ang > 2 * PI) kick_ang -= 2 * PI;
-            place_kicker();
+            if (g.board != HEAVEN) {
+                kick_ang += 2 * PI / (KICK_TURN * SUB);
+                if (kick_ang > 2 * PI) kick_ang -= 2 * PI;
+                place_kicker();
+            }
             for (int i = 0; i < MAXB; ++i)
                 if (live[i] && g.b[i].on && !g.b[i].held) live[i] = ball_substep(&g.b[i]);
             balls_touch();
@@ -1203,8 +1341,25 @@ static void step_play(void) {
         }
         if (clear) g.drop_dn = 0; else g.drop_t = 10;
     }
-    /* esmile: 30 s into the game, then every minute */
-    if (!g.ending && !g.entering && ++g.esmile_t >= 30 * 60) g.esmile_t = -30 * 60, sfx(SND_ESMILE, 256, 179);
+    if (g.board == HEAVEN) {
+        /* the stained glass comes back together once all three are down and no ball is over it */
+        if (g.glass[0] && g.glass[1] && g.glass[2] && --g.glass_t <= 0) {
+            int clear = 1;
+            for (int i = 0; i < MAXB; ++i)
+                if (g.b[i].on && !g.b[i].held && g.b[i].y > 166 && g.b[i].y < 206 && g.b[i].x > 138 && g.b[i].x < 220) clear = 0;
+            if (clear) g.glass[0] = g.glass[1] = g.glass[2] = 0; else g.glass_t = 10;
+        }
+        /* a step lights for every thirteenth of the way to the gate */
+        if (!g.gate_open) {
+            unsigned done = g.score + GATE_STEP > g.gate_at ? g.score + GATE_STEP - g.gate_at : 0;
+            int lit = clampi((int)(done * STEPS / GATE_STEP), 0, STEPS);
+            if (lit > g.stairs) sfx(SND_HEAVEN_DING, 200, 250);
+            g.stairs = lit;
+        }
+        if (g.harp_t) --g.harp_t;
+    }
+    /* esmile: 30 s into Hell, then every minute */
+    if (g.board != HEAVEN && !g.ending && !g.entering && ++g.esmile_t >= 30 * 60) g.esmile_t = -30 * 60, sfx(SND_ESMILE, 256, 179);
     if (g.dome_cool) --g.dome_cool;
     if (g.ledge_cool) --g.ledge_cool;
     if (g.kick_cool) --g.kick_cool;
@@ -1218,11 +1373,12 @@ static void step_play(void) {
         if (g.gate_t <= 0) close_gate(), music_rate = 65536;
     }
     if (g.entering && ++g.entering > 70) {
-        end_game(1);
+        if (g.board + 1 < BOARDS) start_board(g.board + 1), flash(20, 255);
+        else end_game(1);
         return;
     }
     if (g.laugh_t) --g.laugh_t;
-    /* the end of a ball: the demon laughs, then the bonus counts up */
+    /* the end of a ball: the demon laughs or the angel is sad, then the bonus counts up */
     if (g.ending) {
         ++g.end_t;
         if (g.end_t == 90 && g.bonus_total) callout("BONUS", 4, "", 0, 200);
@@ -1268,7 +1424,9 @@ static void step_effects(void) {
 int game_step(void) {
     ++g.frame;
     if (g.ret_down && ++g.ret_t >= 60) { music_on = 0; return 1; }
-    if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = !g.paused;
+    if (g.intro_t) --g.intro_t;
+    music_vol = g.intro_t < MUSIC_IN ? MUSIC_VOL * (MUSIC_IN - g.intro_t) / MUSIC_IN : 0;
+    if (g.state == ST_PLAY && !g.ending && !g.entering) music_on = !g.paused && g.intro_t < MUSIC_IN;
     ++g.t;
     switch (g.state) {
     case ST_PLAY: if (!g.paused) step_play(); break;
@@ -1334,14 +1492,23 @@ static void blit_spr(int i, int dx, int dy, int a, unsigned add) {
     const pic_t *p = &PICS[i];
     blit_spr_at(A + p->off, p->x + dx, p->y + dy, p->w, p->h, a, add);
 }
+/* a patch of only the pixels that change (0: leave what is there) */
+static void blit_key(int i) {
+    const pic_t *p = &PICS[i];
+    for (int y = 0; y < p->h; ++y) {
+        unsigned *d = fb + (p->y + y) * GW + p->x;
+        const unsigned *s = A + p->off + y * p->w;
+        for (int x = 0; x < p->w; ++x) if (s[x]) d[x] = s[x] & 0xffffff;
+    }
+}
 static int text_w(int st, const char *s) {
     int w = 0;
     for (; *s; ++s) w += *s >= 32 && *s < 127 ? GLYPHS[st][*s - 32].adv : 0;
     return w ? w - STYLE_S[st][0] : 0;
 }
-/* text in style st with its top at y; align: 0 left at x, 1 centred on x */
+/* text in style st with its top at y; align: 0 left at x, 1 centred on x, 2 right at x */
 static void text(int st, int x, int y, const char *s, int align, int a) {
-    if (align) x -= text_w(st, s) / 2;
+    if (align) x -= align == 2 ? text_w(st, s) : text_w(st, s) / 2;
     for (; *s; ++s) {
         if (*s < 32 || *s > 126) continue;
         const glyph_t *gl = &GLYPHS[st][*s - 32];
@@ -1440,13 +1607,64 @@ static void draw_table(void) {
     if (g.cup_flash && (g.cup_flash > 40 || (g.cup_flash / 6) & 1) && (g.cup_flash / 9) % 4 != 3)
         text(18, g.cup_which == H_CUP3 ? 147 : 211, 40, g.cup_which == H_CUP3 ? "3X" : "5X", 1, 256);
 }
+#define HP(n) (open ? P_HOPEN_##n : P_HCLOSED_##n)
+static void draw_heaven(void) {
+    int open = g.gate_open, blink = (g.frame / 15) & 1;
+    blit_full(open ? IMG_HEAVEN_OPEN : IMG_HEAVEN_CLOSED);
+    if (!open && g.stairs > 0) blit_key(P_STAIR01 + g.stairs - 1);
+    if (open) { /* light runs up the steps to the gate */
+        for (int k = 0; k < 3; ++k) {
+            float x, y;
+            stair_at((float)((g.frame + k * 30) % 90) / 90.f, 0, &x, &y);
+            glow(x, y, 13, 0xffe080, 110);
+        }
+    }
+    /* the seraph turns, its wings beat, and its eye follows the nearest ball */
+    int w = g.frame / 7 % WHEEL_FRAMES;
+    if (w) blit_key((open ? P_OWHEEL01 : P_WHEEL01) + w - 1);
+    {
+        float bx = 179, by = 300, best = 1e9f;
+        for (int i = 0; i < MAXB; ++i) {
+            const ball_t *b = &g.b[i];
+            float dx = b->x - DOME_X, dy = b->y - DOME_Y, d = dx * dx + dy * dy;
+            if (b->on && !b->hidden && d < best) best = d, bx = b->x, by = b->y;
+        }
+        float dx = bx - DOME_X, dy = by - DOME_Y, d = fsqrt(dx * dx + dy * dy) + 0.01f;
+        blit_spr(S_IRIS, (int)(DOME_X + 2.6f * dx / d + 0.5f), (int)(DOME_Y + 2.6f * dy / d + 0.5f), 256, 0);
+    }
+    const int lk[3] = { HP(LOCK0), HP(LOCK1), HP(LOCK2) }, hl[3] = { HP(HLOCK0), HP(HLOCK1), HP(HLOCK2) };
+    const int ht[3] = { HP(HTILT0), HP(HTILT1), HP(HTILT2) }, orb[3] = { HP(ORB0), HP(ORB1), HP(ORB2) };
+    const int dn[3] = { HP(DOWN0), HP(DOWN1), HP(DOWN2) };
+    for (int k = 0; k < 3; ++k) {
+        if (g.dome_hits > k || (g.jaw && blink)) blit_key(lk[k]);
+        if (g.glass[k]) blit_key(dn[k]);
+        if (g.locks > k || (g.multiball && blink)) blit_key(hl[k]);
+        if (g.nudges > k) blit_key(ht[k]);
+        if (g.balls_left + g.extra_balls > k) blit_key(orb[k]);
+    }
+    if (g.kick[0]) blit_key(HP(KICK0));
+    if (g.kick[1]) blit_key(HP(KICK1));
+    if (g.harp_t) blit_key(g.harp_t / 3 & 1 ? P_HARP0 : P_HARP1);
+    if (open && (g.frame % 48) >= 27) blit_key(P_HTAGOFF);
+    if (g.laugh_t > 0) blit_key(P_HSAD);
+    static const float BX[BUMPERS] = { 116, 139, 105, 179 }, BY[BUMPERS] = { 48, 87, 88, SUN_Y }, BRR[BUMPERS] = { 21, 19, 19, 13 };
+    static const int COL[BUMPERS] = { 0x60b0ff, 0xff80b0, 0xffc040, 0xffc040 };
+    for (int k = 0; k < BUMPERS; ++k) if (g.hit_flash[k]) glow(BX[k], BY[k], BRR[k], COL[k], g.hit_flash[k] * 18);
+    for (int k = 0; k < 2; ++k)
+        if (g.sling_flash[k])
+            for (int j = 0; j <= 4; ++j) glow(k ? 245 - 18 * j / 4.f : 113 + 18 * j / 4.f, 243 + 29 * j / 4.f, 7, 0xffd070, g.sling_flash[k] * 18);
+    if (g.extra_lit) glow(254, 222, 10, 0x40ff80, blink ? 200 : 90);
+    if (g.jaw && !g.multiball) glow(DOME_X, DOME_Y, 26, 0xffd060, blink ? 150 : 50);
+    if (g.multiball) glow(DOME_X, DOME_Y, 32, 0xffe080, blink ? 130 : 50);
+    if (g.save_t > 0 && !g.ending) glow(179, 314, 8, 0x40c0ff, (g.save_t < 180 ? blink : 1) ? 160 : 40);
+}
 static void draw_flippers(void) {
     for (int s = 0; s < 2; ++s) {
         const flip_t *f = &g.f[s];
         int k = clampi((int)((f->ang - FLIP_A_UP) / (FLIP_A_DN - FLIP_A_UP) * (FLIP_FRAMES - 1) + 0.5f), 0, FLIP_FRAMES - 1);
         unsigned add = GLOW_COL[clampi(f->glow, 0, 4)];
         if (f->glow >= 4) add = (g.frame & 4) ? 0xffe0c0 : 0xffffff;
-        blit_spr((s ? S_FLIP1_00 : S_FLIP0_00) + k, 0, 0, 256, f->glow ? add : 0);
+        blit_spr((g.board == HEAVEN ? s ? S_HFLIP1_00 : S_HFLIP0_00 : s ? S_FLIP1_00 : S_FLIP0_00) + k, 0, 0, 256, f->glow ? add : 0);
     }
 }
 static void draw_plunger(void) {
@@ -1460,7 +1678,7 @@ static void draw_plunger(void) {
             if (yy < GH) fb[yy * GW + x] = 0xc8d2e1;
         }
     }
-    blit_spr(S_PCAP, 0, c, 256, 0);
+    blit_spr(g.board == HEAVEN ? S_HPCAP : S_PCAP, 0, c, 256, 0);
 }
 /* a number in a style, or its narrower twin when it doesn't fit the box */
 static void text_fit(int st, int narrow, int x, int y, const char *t, int maxw) {
@@ -1527,7 +1745,7 @@ static void draw_effects(void) {
     }
 }
 static void draw_play(void) {
-    draw_table();
+    if (g.board == HEAVEN) draw_heaven(); else draw_table();
     for (int i = 0; i < MAXB; ++i) if (g.b[i].on && !g.b[i].hidden) draw_ball(&g.b[i]);
     draw_flippers();
     draw_plunger();
@@ -1540,7 +1758,7 @@ static void draw_title(void) {
     char t[24];
     cpy(t, save.hi[0].name), cat(t, "  ");
     { char n[16]; fmt_num(n, save.hi[0].score); cat(t, n); }
-    text(6, 187, 276, t, 1, 256);
+    text(6, 347, 269, t, 2, 256); /* clear of the rounded corner */
 }
 static void draw_pause(void) {
     fill(0, 0, GW, GH, 0, 0, 0, 175);
@@ -1557,9 +1775,10 @@ static void draw_pause(void) {
 static void draw_over(void) {
     blit_full(IMG_OVER);
     char t[16]; fmt_num(t, g.final_score);
-    text(20, 187, 194, t, 1, 256);
-    if (qualifies(g.final_score)) text(11, 187, 234, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
-    if (g.t > 90) text(6, 187, 278, "PRESS PLAY", 1, (g.t / 20) % 3 != 2 ? 256 : 0);
+    text(26, 187, 228, t, 1, 256);
+    int high = qualifies(g.final_score);
+    if (high) text(15, 187, 257, "NEW HIGH SCORE!", 1, (g.t / 15) & 1 ? 256 : 160);
+    if (g.t > 90) text(6, 187, high ? 282 : 272, "PRESS PLAY", 1, (g.t / 20) % 3 != 2 ? 256 : 0);
 }
 static void draw_thanks(void) {
     blit_full(IMG_THANKS);
@@ -1589,6 +1808,7 @@ const unsigned *game_render(void) {
     switch (g.state) {
     case ST_TITLE: draw_title(); break;
     case ST_PLAY: draw_play(); if (g.paused) draw_pause(); break;
+    case ST_SELECT: blit_full(g.sel ? IMG_SEL1 : IMG_SEL0); break;
     case ST_OVER: draw_over(); break;
     case ST_THANKS: draw_thanks(); break;
     case ST_INITIALS: draw_initials(); break;
@@ -1628,6 +1848,7 @@ void game_cheat(int what, int value) {
     if (what == 2) { g.final_score = g.score; if (value == ST_INITIALS) to_initials(); else g.state = value, g.t = 0; }
     if (what == 3) { if (!g.gate_open) open_gate(); g.gate_t = value; }
     if (what == 4) g.laugh_t = value;
+    if (what == 8) start_game(value);
     if (what == 5) g.jaw = 1, g.dome_hits = 3;
     if (what == 6) g.locks = value;
     if (what == 7) { for (int i = 0; i < MAXB; ++i) if (g.b[i].on) g.b[i].vx = (float)(value >> 16) - 2000, g.b[i].vy = (float)(value & 0xffff) - 2000; }
@@ -1637,6 +1858,7 @@ void game_cheat(int what, int value) {
 static int bot_hold[2], bot_rest[2], bot_plunge;
 void game_bot(void) {
     if (g.state == ST_TITLE && g.t > 30) { game_input("k d 171"); game_input("k u 171"); return; }
+    if (g.state == ST_SELECT && g.t > 30) { game_input("k d 171"); game_input("k u 171"); return; }
     if (g.state != ST_PLAY) return;
     int want[2] = { 0, 0 };
     for (int i = 0; i < MAXB; ++i) {
@@ -1684,7 +1906,7 @@ void game_debug_shapes(void) {
             if (xi >= 0 && yi >= 0 && xi < GW && yi < GH) d[yi * GW + xi] = 0x00ffff;
         }
     for (int t = 0; t < TRIGS; ++t)
-        for (int x = (int)TRIG[t][0]; x <= (int)TRIG[t][2]; ++x) d[(int)TRIG[t][1] * GW + x] = d[(int)TRIG[t][3] * GW + x] = 0xff00ff;
+        for (int x = (int)TRIG[t][0]; TRIG[t][0] < 0 ? 0 : x <= (int)TRIG[t][2]; ++x) d[(int)TRIG[t][1] * GW + x] = d[(int)TRIG[t][3] * GW + x] = 0xff00ff;
     for (int s = 0; s < 2; ++s) {
         float tx, ty;
         flip_tip(&g.f[s], &tx, &ty);

@@ -12,6 +12,7 @@
 
 #define SAVE_MAGIC 0x51325042u /* "Q2PB" */
 #define HISCORES 5
+enum { INFERNO, HEAVEN, BOARDS };
 typedef struct { unsigned score; char name[4]; } hiscore_t;
 typedef struct { unsigned magic; hiscore_t hi[HISCORES]; unsigned check; } game_save_t;
 
@@ -23,7 +24,7 @@ const game_save_t *game_save(int *dirty);
 int game_volume_request(void);         /* a level (0-100) to write to the volume file, or -1 */
 
 /* sound: called from the audio thread, 48 kHz stereo S16 */
-void game_set_music(const short *pcm, int frames); /* 24 kHz stereo, looped */
+void game_set_music(int board, const short *pcm, int frames); /* 24 kHz stereo, looped */
 void game_set_gain(const char *arg);               /* the output's soft volume: "NN", "hNN" or 0 */
 void game_mix(short *out, int frames);
 

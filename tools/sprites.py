@@ -121,6 +121,33 @@ for k in range(KF):
     put('kick%02d' % k, take())
 out['kick_meta'] = np.array([KF], np.int32)
 
+# ---- Heaven's own flippers, plunger cap and the seraph's iris, drawn with heaven.py's functions on
+# black and on white: what differs between the two is how much shows through (the alpha)
+hs = dict(np=np, math=math, gfx=gfx, W=W, H=H, SS=SS, xx=xx, yy=yy, C=gfx.C, mask=gfx.mask, ell=gfx.ell, poly=gfx.poly,
+          line=gfx.line, sphere_shade=gfx.sphere_shade, comp=gfx.comp, add_glow=gfx.add_glow, Image=Image, ImageFilter=ImageFilter,
+          pmask=np.ones((H, W, 1), np.float32), PL0=PL0, PL1=PL1, GOLD=(232, 176, 62), GOLDHI=(255, 244, 190), GOLDLO=(120, 72, 18))
+hsrc = open(os.path.join(HERE, 'heaven.py')).read()
+for node in ast.parse(hsrc).body:
+    if isinstance(node, ast.FunctionDef) and node.name in ('blur', 'emboss', 'solid', 'gold', 'shadow', 'ring', 'flipper', 'plunger'):
+        exec(ast.get_source_segment(hsrc, node), hs)
+def both(draw):
+    r = []
+    for bg in (0.0, 255.0):
+        gfx.img = np.full((H, W, 3), bg, np.float32); draw(); r.append(gfx.img)
+    cv.c = r[0]; cv.a = np.clip(1 - (r[1] - r[0]).mean(-1, keepdims=True) / 255.0, 0, 1)
+    return take()
+for side in (0, 1):
+    for k in range(NF):
+        t = A_UP + (A_DN - A_UP) * k / (NF - 1)
+        px = PIV[0] if side == 0 else 2 * 179 - PIV[0]; sx = 1 if side == 0 else -1
+        put('hflip%d_%02d' % (side, k), both(lambda: hs['flipper'](px, PIV[1], px + sx * L * math.cos(t), PIV[1] + L * math.sin(t))))
+put('hpcap', both(hs['plunger']))
+def iris():
+    r = 5.4; q = np.clip(np.hypot(xx + .5 - 40, yy + .5 - 40) / r, 0, 1)[..., None]
+    gfx.comp(gfx.ell(40, 40, r), gfx.C((40, 150, 255)) * (1.25 - .75 * q) + gfx.C((255, 250, 200)) * np.clip(.55 - q, 0, 1))
+    gfx.comp(hs['ring'](40, 40, r, .8) * .8, (16, 24, 70)); gfx.comp(gfx.ell(40, 40, r * .4), (8, 8, 26)); gfx.comp(gfx.ell(38.1, 37.6, 1.1), (255, 255, 255))
+t = both(iris); out['iris'] = t[2]; out['iris_xy'] = np.array([t[0] - 40, t[1] - 40], np.int32)
+
 # ---- text styles: one sprite per glyph (shadow and glow included), in the HUD's condensed font
 from PIL import ImageDraw, ImageFont
 FD = os.path.join(HERE, 'fonts')
@@ -151,6 +178,7 @@ STYLES = [  # colour, size (px), glow
     ((255, 60, 40), 20, 1.0),    # 23 red
     ((255, 215, 90), 20, 1.0),   # 24 yellow
     ((90, 255, 140), 20, 0.9),   # 25 green
+    ((255, 225, 90), 30, 1.0),   # 26 final score
 ]
 CHARS = [chr(c) for c in range(32, 127)]
 for si, (col, size, g) in enumerate(STYLES):

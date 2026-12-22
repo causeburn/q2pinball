@@ -1783,10 +1783,10 @@ static void draw_over(void) {
 static void draw_thanks(void) {
     blit_full(IMG_THANKS);
     float ph = 0.5f + 0.5f * fsin(g.t * (2 * PI / 70));
-    text(9, 187, 242, "MORE BOARDS COMING!", 1, (int)(256 * (0.55f + 0.45f * ph)));
+    text(9, 187, 260, "MORE BOARDS COMING!", 1, (int)(256 * (0.55f + 0.45f * ph)));
     char t[32] = "FINAL SCORE  ";
     { char n[16]; fmt_num(n, g.final_score); cat(t, n); }
-    text(6, 187, 278, t, 1, 256);
+    text(6, 187, 288, t, 1, 256);
 }
 static void draw_initials(void) {
     blit_full(IMG_INIT);

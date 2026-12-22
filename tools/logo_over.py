@@ -1,4 +1,4 @@
-# Q2 PINBALL logo v3: brushed-silver italic wordmark, glossy orange swoosh, chrome ball (after user's reference)
+# The Q2 PINBALL logo with other words: LOGO=over (GAME OVER) or LOGO=thanks (THANKS FOR PLAYING)
 import math, sys, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -72,9 +72,15 @@ def brushed_silver(m, top, bot):
     return np.clip(v + rim[..., None] * 40, 0, 255)
 
 # ---- layout (logo units, 250 wide)
-Q, P = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Orbitron900.ttf'), os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Orbitron900.ttf')
-q2, qb = text_mask("GAME", Q, 90 * u, 124 * u, 51 * u, 196 * u, track=3 * u, squash=1.12)
-pin, pb = text_mask("OVER", P, 90 * u, 124 * u, qb[3] + 8 * u, 196 * u, track=3 * u, squash=1.12)
+F = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Orbitron900.ttf')
+LINES = {  # words, size, top, widest, stretch upwards
+    'over': (("GAME", 90, 51, 196, 1.12), ("OVER", 90, None, 196, 1.12)),
+    'thanks': (("THANKS", 90, 54, 200, 1.4), ("FOR PLAYING", 90, None, 214, 1.6)),
+}[os.environ.get('LOGO', 'over')]
+marks = []; bottom = 0
+for txt, size, top, maxw, sq in LINES:
+    marks.append(text_mask(txt, F, size * u, 124 * u, top * u if top else bottom + 8 * u, maxw * u, track=3 * u, squash=sq))
+    bottom = marks[-1][1][3]
 # ---- swoosh: crescent between two rotated ellipses
 cx, cy = 126 * u, 116 * u
 outer = rot_ell(cx, cy, 124 * u, 98 * u, -36)
@@ -93,7 +99,7 @@ comp(sw, np.clip(swc, 0, 255))
 comp(inner_edge * 0.35 * np.clip(-np.gradient(blur(sw, 2 * u))[0] * 40 * u, 0, 1), (255, 235, 190))
 
 # ---- wordmark
-for m, (x0, y0, x1, y1) in ((q2, qb), (pin, pb)):
+for m, (x0, y0, x1, y1) in marks:
     shade_shadow(dil(m, 1.2 * u), 2 * u, 4 * u, 4 * u, 0.85)
     comp(dil(m, 0.9 * u), (38, 40, 46))
     comp(m, brushed_silver(m, y0, y1))

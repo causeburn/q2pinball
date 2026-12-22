@@ -2,7 +2,7 @@
 
 # Q2 Pinball
 
-A pinball game for the **Shanling Q2** running **Q2 Pod**. Two boards: **Inferno** and **Heaven**.
+A pinball game for the **Shanling Q2** running **Q2 Pod**. Three boards: **Inferno**, **Heaven** and **Canada**.
 
 ## The goal
 
@@ -10,7 +10,7 @@ You're trapped in hell. **Unlock the gate and escape.**
 
 Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
 
-Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. You can also start on either board from the board select screen.
+Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. Through it is **Canada**: another 100,000 pulls the goalie, and you have 30 seconds to score. You can also start on any board from the board select screen.
 
 ## Screenshots
 
@@ -54,6 +54,17 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 - **Sun**: 3 hits relight the kickbacks.
 - **Trumpet**: a kick hole on the left. **Dove**: an extra ball when it's lit.
 - **Harp**: plays a note where you hit it.
+
+### Canada
+
+- **The net**: opens every 100,000 points for 30 seconds. Put the ball in for the goal.
+- **Pucks**: hit all six to spell CANADA. Lit letters stay lit from ball to ball.
+- **The falls**: once CANADA is spelled, one ball in the falls sends three over them for multiball. During multiball the falls are the jackpot.
+- **Ice resurfacer**: hit it 3 times in one ball for a hat trick. It leaves the ice while the net is open.
+- **Loonie**: 3 hits relight the kickbacks.
+- **Maple syrup**: a kick hole on the left. **Donut**: an extra ball when it's lit.
+- **Beaver**: slaps the ball away with its tail.
+- Too many nudges is a PENALTY!
 
 ## Controls
 

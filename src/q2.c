@@ -230,7 +230,7 @@ int main(int argc, char **argv) {
     game_init(&loaded, (unsigned)now_us());
 
     /* each board's music, streamed from the card through the page cache */
-    static const char *const MUSIC[BOARDS] = { "music.raw", "music2.raw" };
+    static const char *const MUSIC[BOARDS] = { "music.raw", "music2.raw", "music3.raw" };
     for (int i = 0; i < BOARDS; ++i) {
         char mpath[300];
         snprintf(mpath, sizeof mpath, "%s/%s", dir, MUSIC[i]);

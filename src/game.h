@@ -12,7 +12,7 @@
 
 #define SAVE_MAGIC 0x51325042u /* "Q2PB" */
 #define HISCORES 5
-enum { INFERNO, HEAVEN, BOARDS };
+enum { INFERNO, HEAVEN, CANADA, BOARDS };
 typedef struct { unsigned score; char name[4]; } hiscore_t;
 typedef struct { unsigned magic; hiscore_t hi[HISCORES]; unsigned check; } game_save_t;
 

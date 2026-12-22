@@ -1,6 +1,6 @@
 # Full-screen backgrounds for the title, board select, thank-you, game-over and initials screens, with
 # their fixed text; text that changes is drawn by the game.
-# Usage: screens.py OUTDIR -> title/sel0/sel1/thanks/over/init.npy (the table layers must be in OUTDIR already)
+# Usage: screens.py OUTDIR -> title/sel0/sel1/sel2/thanks/over/init.npy (the table layers must be in OUTDIR already)
 import os, sys, subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -67,22 +67,22 @@ for i, t in enumerate(("WANT TO MAKE A BOARD OR", "SEE SOMETHING CHANGED?", "ADD
 T(ns, "CAUSEBURN GITHUB!", 187, 236, CYAN, 20, 0.8)
 save('thanks_big.png', finish(ns, ns['gfx'].img))
 
-BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)))
+BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)), ('CANADA', 'CL_closed.npy', (255, 92, 88)))
 for sel in range(len(BOARDS)):
     ns = tunnel(); g = ns['gfx']; SS = ns['SS']; g.img *= .5
     T(ns, "SELECT A BOARD", 187, 14, YELLOW, 28, 1.0)
     for i, (name, layer, col) in enumerate(BOARDS):
-        on = i == sel; h = 192 if on else 160
+        on = i == sel; h = 184 if on else 132
         t = Image.fromarray(np.load(os.path.join(OUTD, layer))).crop((81, 0, 294, 320)).resize((round(213 * h / 320), h), Image.LANCZOS)
-        cx = 112 if i == 0 else 263; x0, y0 = cx - t.width // 2, 142 - h // 2
+        cx = (70, 187, 304)[i]; x0, y0 = cx - t.width // 2, 142 - h // 2
         rr = lambda q, **k: ns['mask'](lambda d, s: d.rounded_rectangle(s(x0 - q, y0 - q, x0 + t.width + q, y0 + h + q), radius=int((h * .16 + q) * SS), **k))
         if on: ns['add_glow'](rr(3, fill=255), col, 9, .9)
         a = np.zeros((H, W, 3), np.float32); a[y0:y0 + h, x0:x0 + t.width] = np.asarray(t, np.float32)
         ns['comp'](rr(0, fill=255), a * (1 if on else .42))
         ns['comp'](rr(2, outline=255, width=int((3 if on else 1.5) * SS)), col if on else (110, 112, 130))
-        T(ns, name, cx, 246, col if on else (150, 152, 170), 26 if on else 22, 1.0 if on else 0.1)
-    for sg, x in ((-1, 32), (1, 343)):
-        m = ns['poly']([(x + sg * 7, 142), (x - sg * 5, 131), (x - sg * 5, 153)]); ns['comp'](m, CYAN); ns['add_glow'](m, CYAN, 2.5, .8)
+        T(ns, name, cx, 246 if on else 218, col if on else (150, 152, 170), 26 if on else 20, 1.0 if on else 0.1)
+    for sg, x in ((-1, 88), (1, 286)):
+        m = ns['poly']([(x + sg * 7, 25), (x - sg * 5, 15), (x - sg * 5, 35)]); ns['comp'](m, CYAN); ns['add_glow'](m, CYAN, 2.5, .8)
     T(ns, "PREV / NEXT: CHOOSE    PLAY: START", 187, 280, WHITE, 20, 0.3)
     save('sel%d_big.png' % sel, finish(ns, g.img))
 

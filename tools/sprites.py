@@ -135,6 +135,7 @@ def both(draw):
     for bg in (0.0, 255.0):
         gfx.img = np.full((H, W, 3), bg, np.float32); draw(); r.append(gfx.img)
     cv.c = r[0]; cv.a = np.clip(1 - (r[1] - r[0]).mean(-1, keepdims=True) / 255.0, 0, 1)
+    faint = (cv.a[..., 0] < .012) & (cv.c.max(-1) < 3); cv.a[faint] = 0; cv.c[faint] = 0   # no far-off specks in the crop
     return take()
 for side in (0, 1):
     for k in range(NF):
@@ -147,6 +148,40 @@ def iris():
     gfx.comp(gfx.ell(40, 40, r), gfx.C((40, 150, 255)) * (1.25 - .75 * q) + gfx.C((255, 250, 200)) * np.clip(.55 - q, 0, 1))
     gfx.comp(hs['ring'](40, 40, r, .8) * .8, (16, 24, 70)); gfx.comp(gfx.ell(40, 40, r * .4), (8, 8, 26)); gfx.comp(gfx.ell(38.1, 37.6, 1.1), (255, 255, 255))
 t = both(iris); out['iris'] = t[2]; out['iris_xy'] = np.array([t[0] - 40, t[1] - 40], np.int32)
+
+# ---- Canada's flippers (and locked ones), plunger cap, goalie, net frame, ice resurfacer, loonie, barrel, hats and banners
+cs = {'__file__': os.path.join(HERE, 'canada.py')}
+csrc = open(cs['__file__']).read()
+exec(csrc[:csrc.index('# ------------------------------------------------------------------ side walls')], cs)
+cs['pmask'] = np.ones((H, W, 1), np.float32)
+for node in ast.parse(csrc).body:
+    if isinstance(node, ast.FunctionDef): exec(ast.get_source_segment(csrc, node), cs)
+cs.update(GX=179, GT=32, GB=71)
+def spr(name, ox, oy, draw):
+    """a sprite placed by the point (ox, oy) it was drawn round"""
+    t = both(draw); out[name] = t[2]; out[name + '_xy'] = np.array([t[0] - ox, t[1] - oy], np.int32)
+for side in (0, 1):
+    for k in range(NF):
+        t = A_UP + (A_DN - A_UP) * k / (NF - 1)
+        px = PIV[0] if side == 0 else 2 * 179 - PIV[0]; sx = 1 if side == 0 else -1
+        spr('cflip%d_%02d' % (side, k), 0, 0, lambda: cs['flipper'](px, PIV[1], px + sx * L * math.cos(t), PIV[1] + L * math.sin(t)))
+    spr('cgrey%d' % side, 0, 0, lambda: cs['grey_flipper'](side))
+spr('cpcap', 0, 0, cs['plunger'])
+spr('goalie', 100, 100, lambda: cs['goalie'](100, 100))
+spr('netframe', 0, 0, cs['netframe'])
+RF = 6                                          # wheel frames; 0-5 facing right, 6-11 facing left
+for d, sg in enumerate((1, -1)):
+    for k in range(RF): spr('resurf%02d' % (d * RF + k), 150, 150, lambda: cs['resurfacer'](150, 150, sg, k / RF))
+def squeeze(a, xy, q):                          # seen part way through a turn
+    w = max(1, round(a.shape[1] * q)); return np.asarray(Image.fromarray(a, 'RGBa').resize((w, a.shape[0]), Image.BOX)), np.array([round(xy[0] * q), xy[1]], np.int32)
+for d in (0, 1):
+    for j, q in enumerate((.72, .34)):
+        n = 'resurf%02d' % (2 * RF + 2 * d + j); out[n], out[n + '_xy'] = squeeze(out['resurf%02d' % (d * RF)], out['resurf%02d_xy' % (d * RF)], q)
+for k in range(12): spr('loonie%02d' % k, 100, 100, lambda: cs['loonie'](100, 100, 10, k / 12))
+for k in range(5): spr('barrel%d' % k, 100, 100, lambda: cs['barrel'](100, 100, (0, .12, .8, 1.57, 2.35)[k]))
+for k in range(6):
+    for j, a in enumerate((-.4, 0, .4)): spr('hat%02d' % (k * 3 + j), 100, 100, lambda: cs['hat_at'](100, 100, k, a))
+for k in range(3): spr('banner%d' % k, 0, 0, lambda: cs['banner'](k))
 
 # ---- text styles: one sprite per glyph (shadow and glow included), in the HUD's condensed font
 from PIL import ImageDraw, ImageFont

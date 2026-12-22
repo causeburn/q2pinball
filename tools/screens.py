@@ -27,28 +27,9 @@ def wall(ns, seed):
     return ns['gfx'].img.copy()
 def save(name, arr): np.save(os.path.join(OUTD, name.replace('_big.png', '.npy')), arr)
 
-# the grinning skull, bone white, as a mask
-def skull(ns, cx, cy, h):
-    g = ns['gfx']; W, H = ns['W'], ns['H']
-    sk = Image.open(os.path.join(HERE, 'art', 'thanks_skull.jpg')).convert('L')
-    sk = sk.crop(Image.eval(sk, lambda v: 255 if v > 128 else 0).getbbox())
-    sk = sk.resize((int(sk.width * h / sk.height), h), Image.LANCZOS)
-    A = np.asarray(sk, np.float32) / 255
-    fl = Image.eval(sk, lambda v: 255 if v > 100 else 0).convert('L')
-    fl = Image.fromarray(np.pad(np.asarray(fl), 12)).filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.MinFilter(15)).copy()
-    ImageDraw.floodfill(fl, (0, 0), 128)
-    F = (np.asarray(fl)[12:-12, 12:-12] != 128).astype(np.float32)
-    hh, w = A.shape; x0, y0 = int(cx - w / 2), int(cy - hh / 2)
-    a = np.zeros((H, W), np.float32); a[y0:y0 + hh, x0:x0 + w] = A; a = a[..., None]
-    f_ = np.zeros((H, W), np.float32); f_[y0:y0 + hh, x0:x0 + w] = F
-    sh = np.roll(np.roll(a, 3, 0), 3, 1)
-    ns['comp'](np.asarray(Image.fromarray((sh[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32)[..., None] / 255 * 0.7, (0, 0, 0))
-    ns['comp'](f_[..., None], (8, 4, 6))
-    ns['comp'](a, ns['sphere_shade'](cx - 10, cy - 16, h * 0.9, (232, 226, 212), (255, 255, 250)))
-
 T = lambda ns, *a, **k: ns['thud'](*a, **k)
 
-# ---- the tunnel screens: title, game over, board select
+# ---- the tunnel screens: title, game over, thank-you, board select
 tun = Image.open(TUNNEL).convert('RGB').resize((375, 375), Image.LANCZOS).crop((0, 27, 375, 347))
 def tunnel():
     ns = header('open'); ns['gfx'].img = np.asarray(tun, np.float32).copy(); return ns
@@ -56,10 +37,10 @@ def band(ns, cx, cy, rx, ry, k=.8):
     """a soft dark patch behind text so it reads over the dots"""
     b = np.clip(1.5 - np.hypot((ns['xx'] - cx) / rx, (ns['yy'] - cy) / ry) * 1.2, 0, 1)[..., None]
     ns['gfx'].img *= 1 - k * b
-def logo(ns, script, h=196, y0=4):
+def logo(ns, script, h=196, y0=4, words='over'):
     """a logo with a dark halo that fades out softly on every side"""
-    png = os.path.join(OUTD, script + '.png')
-    subprocess.run(['python3', '-I', os.path.join(HERE, script + '.py'), '250', '230'], check=True, env=dict(os.environ, LOGO_OUT=png), capture_output=True)
+    png = os.path.join(OUTD, script + '_' + words + '.png')
+    subprocess.run(['python3', '-I', os.path.join(HERE, script + '.py'), '250', '230'], check=True, env=dict(os.environ, LOGO_OUT=png, LOGO=words), capture_output=True)
     W, H, g = ns['W'], ns['H'], ns['gfx']
     lg = Image.open(png).convert('RGBA'); lg = lg.resize((int(lg.width * h / lg.height), h), Image.LANCZOS)
     A = np.asarray(lg, np.float32); a = A[..., 3:] / 255; x0 = (W - lg.width) // 2
@@ -80,6 +61,13 @@ ns = tunnel(); logo(ns, 'logo_over'); band(ns, 187, 250, 130, 62)
 T(ns, "FINAL SCORE", 187, 207, CYAN, 20, 0.6)
 save('over_big.png', finish(ns, ns['gfx'].img))
 
+ns = tunnel(); logo(ns, 'logo_over', 160, 0, 'thanks'); band(ns, 187, 240, 190, 100, .9)
+T(ns, "YOU PASSED THE PEARLY GATES", 187, 158, YELLOW, 20, 0.6)
+for i, t in enumerate(("WANT TO MAKE A BOARD OR", "SEE SOMETHING CHANGED?", "ADD YOUR COMMENTS TO THE")):
+    T(ns, t, 187, 181 + 19 * i, WHITE, 20, 0.3)
+T(ns, "CAUSEBURN GITHUB!", 187, 238, CYAN, 20, 0.8)
+save('thanks_big.png', finish(ns, ns['gfx'].img))
+
 BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)))
 for sel in range(len(BOARDS)):
     ns = tunnel(); g = ns['gfx']; SS = ns['SS']; g.img *= .5
@@ -99,7 +87,7 @@ for sel in range(len(BOARDS)):
     T(ns, "PREV / NEXT: CHOOSE    PLAY: START", 187, 280, WHITE, 20, 0.3)
     save('sel%d_big.png' % sel, finish(ns, g.img))
 
-# ---- thank-you: skull wall, warm glow, the skull, bigger lines
+# ---- initials: skull wall, warm glow
 def warm(ns, seed, cy=100):
     W, H = ns['W'], ns['H']; xx, yy, C = ns['xx'], ns['yy'], ns['C']
     bg = wall(ns, seed) * 0.45
@@ -108,16 +96,6 @@ def warm(ns, seed, cy=100):
     tb = np.clip(1 - np.abs(yy + 0.5 - 200) / 90, 0, 1)[..., None] * np.clip(1.3 - np.abs(xx + 0.5 - W / 2) / 140, 0, 1)[..., None]
     bg = bg * (1 - 0.88 * np.clip(tb * 1.5, 0, 1))
     ns['gfx'].img = bg + glow * (C((255, 120, 30)) * 0.4)
-ns = header('open'); warm(ns, 11, 70)
-T(ns, "THANKS FOR PLAYING!", W / 2, 8, (255, 215, 90), 28, 1.0)
-skull(ns, W / 2, 75, 76)
-T(ns, "YOU PASSED THE PEARLY GATES", W / 2, 124, (255, 120, 70), 20, 0.6)
-for i, t in enumerate(("WANT TO MAKE A BOARD OR", "SEE SOMETHING CHANGED?", "ADD YOUR COMMENTS TO THE")):
-    T(ns, t, W / 2, 152 + 20 * i, (225, 225, 240), 20, 0.3)
-T(ns, "CAUSEBURN GITHUB!", W / 2, 212, (90, 220, 255), 20, 0.8)
-save('thanks_big.png', finish(ns, ns['gfx'].img))
-
-# ---- initials
 ns = header('open'); warm(ns, 31, 120)
 T(ns, "NEW HIGH SCORE!", W / 2, 8, (255, 215, 90), 26, 1.0)
 T(ns, "ENTER YOUR INITIALS", W / 2, 64, (90, 220, 255), 20, 0.6)

@@ -32,6 +32,8 @@ static void run(int n, int bot) {
         game_step();
     }
 }
+static void key(int code, int down);
+static void begin(void) { key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(15, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0); }
 static void key(int code, int down) {
     char m[16];
     snprintf(m, sizeof m, "k %c %d", down ? 'd' : 'u', code);
@@ -47,7 +49,7 @@ int main(int argc, char **argv) {
         for (int k = 0; k < games; ++k) {
             game_init(0, 1000 + k);
             run(40, 0);
-            key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+            begin();
             int frames = 0, seen_gate = 0;
             while (game_state_id() == 1 && frames < 60 * 60 * 40) {
                 game_bot();
@@ -70,7 +72,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "trace")) {
         game_init(0, argc > 2 ? atoi(argv[2]) : 7);
         run(40, 0);
-        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        begin();
         int n = argc > 3 ? atoi(argv[3]) : 900;
         for (int f = 0; f < n; ++f) {
             game_bot(), game_step();
@@ -86,7 +88,7 @@ int main(int argc, char **argv) {
         int n = atoi(argv[3]), step = atoi(argv[4]);
         game_init(0, argc > 5 ? atoi(argv[5]) : 7);
         run(40, 0);
-        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        begin();
         for (int i = 0; i < n; ++i) {
             run(step, 1);
             char nm[32];
@@ -101,11 +103,11 @@ int main(int argc, char **argv) {
         static short music[2 * 24000 * 40];
         int n = mf ? (int)fread(music, 4, 24000 * 40, mf) : 0;
         if (mf) fclose(mf);
-        game_set_music(music, n);
+        game_set_music(0, music, n);
         game_init(0, 5);
         FILE *o = fopen(argc > 2 ? argv[2] : "build/sound.raw", "wb");
         for (int s = 0; s < 12; ++s) {
-            if (s == 1) key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+            if (s == 1) begin();
             for (int f = 0; f < 60; ++f) game_bot(), game_step();
             game_mix(buf, 48000);
             fwrite(buf, 4, 48000, o);
@@ -113,12 +115,25 @@ int main(int argc, char **argv) {
         fclose(o);
         return 0;
     }
+    if (!strcmp(mode, "heaven")) { /* a few stills of the menus and Heaven: host heaven OUTDIR */
+        dir = argv[2];
+        game_init(0, 21);
+        run(60, 0), shot("title", 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0), shot("sel0", 0);
+        key(KEY_NEXT, 1), key(KEY_NEXT, 0), run(5, 0), shot("sel1", 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(10, 0), shot("ready", 0), shot("shapes", 1);
+        game_cheat(0, 62000), run(400, 1), shot("play", 0);
+        game_cheat(3, 24 * 60), run(20, 1), shot("open", 0);
+        game_cheat(4, 90), run(2, 0), shot("sad", 0);
+        game_cheat(2, 2), run(120, 0), shot("over", 0);
+        return 0;
+    }
     if (!strcmp(mode, "readme")) { /* the README's screenshots: host readme OUTDIR */
         dir = argv[2];
         game_init(0, 21);
         run(60, 0);
         shot("title", 0);
-        key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+        begin();
         for (int i = 0; i < 12; ++i) { run(90, 1); char n[16]; snprintf(n, sizeof n, "play%02d", i); shot(n, 0); }
         game_cheat(0, 101250);
         game_cheat(3, 30 * 60);
@@ -138,7 +153,7 @@ int main(int argc, char **argv) {
     game_init(0, 12345);
     run(60, 0); /* PRESS PLAY is on */
     shot("01_title", 0);
-    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    begin();
     run(10, 0);
     shot("02_ready", 0);
     shot("03_shapes", 1);
@@ -180,7 +195,7 @@ int main(int argc, char **argv) {
     shot("31_over", 0);
     game_init(0, 3);
     run(40, 0);
-    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    begin();
     game_cheat(0, 160000);
     game_cheat(2, 4); /* initials */
     game_input("w -45");
@@ -189,7 +204,7 @@ int main(int argc, char **argv) {
     shot("32_initials", 0);
     game_init(0, 4);
     run(40, 0);
-    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+    begin();
     run(60, 1);
     key(KEY_RETURN, 1);
     int held = 0;

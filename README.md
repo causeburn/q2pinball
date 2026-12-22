@@ -2,13 +2,15 @@
 
 # Q2 Pinball
 
-A pinball game for the **Shanling Q2** running **Q2 Pod**. Level 1: **Inferno**.
+A pinball game for the **Shanling Q2** running **Q2 Pod**. Two boards: **Inferno** and **Heaven**.
 
 ## The goal
 
 You're trapped in hell. **Unlock the gate and escape.**
 
 Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
+
+Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. You can also start on either board from the board select screen.
 
 ## Screenshots
 
@@ -38,10 +40,20 @@ Score **100,000 points** and the gate at the top of the table unlocks for **30 s
 12. **Plunger**: hold Play/Pause to pull it back, let go to fire.
 13. **Skull drop target**: knock it down for points. It pops back up a few seconds later.
 
+### Heaven
+
+- **Stairway**: a step lights up for every bit closer you get to the gate. Shoot the ball up it for big points, and through the pearly gate when it's open.
+- **Seraph**: hit it from below 3 times, then shoot it again to lock the ball. 3 locks start multiball.
+- **Stained glass**: knock down all three to raise your bonus multiplier.
+- **Sun**: 3 hits relight the kickbacks.
+- **Trumpet**: a kick hole on the left. **Dove**: an extra ball when it's lit.
+- **Harp**: plays a note where you hit it.
+
 ## Controls
 
 - **Prev / Next**: left / right flipper
 - **Play/Pause**: hold to pull the plunger back, release to fire (longer hold, harder shot). Also starts a game.
+- **Board select**: Prev / Next to choose, Play or Centre to start, tap Return to go back.
 - **Centre**: nudge the table. More than 3 nudges in 10 seconds is a TILT.
 - **Tap Return**: pause. The wheel changes the volume on the pause screen. Tap Return or press Play to resume.
 - **Wheel**: volume (only while paused), and letters when entering initials

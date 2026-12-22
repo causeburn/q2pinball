@@ -229,16 +229,19 @@ int main(int argc, char **argv) {
     load(&loaded);
     game_init(&loaded, (unsigned)now_us());
 
-    /* the music, streamed from the card through the page cache */
-    char mpath[300];
-    snprintf(mpath, sizeof mpath, "%s/music.raw", dir);
-    int mfd = open(mpath, O_RDONLY | O_CLOEXEC);
-    long mlen = mfd >= 0 ? lseek(mfd, 0, 2) : 0;
-    if (mlen > 0) {
-        void *m = mmap(0, (unsigned)mlen, 1, 1, mfd, 0);
-        if (m != (void *)-1) game_set_music(m, (int)(mlen / 4));
+    /* each board's music, streamed from the card through the page cache */
+    static const char *const MUSIC[BOARDS] = { "music.raw", "music2.raw" };
+    for (int i = 0; i < BOARDS; ++i) {
+        char mpath[300];
+        snprintf(mpath, sizeof mpath, "%s/%s", dir, MUSIC[i]);
+        int mfd = open(mpath, O_RDONLY | O_CLOEXEC);
+        long mlen = mfd >= 0 ? lseek(mfd, 0, 2) : 0;
+        if (mlen > 0) {
+            void *m = mmap(0, (unsigned)mlen, 1, 1, mfd, 0);
+            if (m != (void *)-1) game_set_music(i, m, (int)(mlen / 4));
+        }
+        if (mfd >= 0) close(mfd);
     }
-    if (mfd >= 0) close(mfd);
 
     setenv("LIBASOUND_THREAD_SAFE", "0", 1);
     unsigned long th = 0;

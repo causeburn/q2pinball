@@ -61,11 +61,10 @@ ns = tunnel(); logo(ns, 'logo_over'); band(ns, 187, 250, 130, 62)
 T(ns, "FINAL SCORE", 187, 207, CYAN, 20, 0.6)
 save('over_big.png', finish(ns, ns['gfx'].img))
 
-ns = tunnel(); logo(ns, 'logo_over', 160, 0, 'thanks'); band(ns, 187, 240, 190, 100, .9)
-T(ns, "YOU PASSED THE PEARLY GATES", 187, 158, YELLOW, 20, 0.6)
+ns = tunnel(); logo(ns, 'logo_over', 178, 0, 'thanks'); band(ns, 187, 244, 190, 96, .9)
 for i, t in enumerate(("WANT TO MAKE A BOARD OR", "SEE SOMETHING CHANGED?", "ADD YOUR COMMENTS TO THE")):
-    T(ns, t, 187, 181 + 19 * i, WHITE, 20, 0.3)
-T(ns, "CAUSEBURN GITHUB!", 187, 238, CYAN, 20, 0.8)
+    T(ns, t, 187, 179 + 19 * i, WHITE, 20, 0.3)
+T(ns, "CAUSEBURN GITHUB!", 187, 236, CYAN, 20, 0.8)
 save('thanks_big.png', finish(ns, ns['gfx'].img))
 
 BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)))

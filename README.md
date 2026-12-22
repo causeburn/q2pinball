@@ -14,15 +14,21 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 
 ## Screenshots
 
-| Title | Playing | Gate open |
+| Title | Board select | Game over |
 |---|---|---|
-| ![Title screen](docs/screenshots/title.png) | ![Playing](docs/screenshots/playing.png) | ![Gate open](docs/screenshots/gate-open.png) |
+| ![Title screen](docs/screenshots/title.png) | ![Board select](docs/screenshots/board-select.png) | ![Game over](docs/screenshots/game-over.png) |
 
-| You escaped! | Game over |
+| Inferno | Inferno, gate open | You made it! |
+|---|---|---|
+| ![Inferno](docs/screenshots/playing.png) | ![Inferno with the gate open](docs/screenshots/gate-open.png) | ![Thanks for playing](docs/screenshots/thanks.png) |
+
+| Heaven | Heaven, gate open |
 |---|---|
-| ![Thanks for playing](docs/screenshots/thanks.png) | ![Game over](docs/screenshots/game-over.png) |
+| ![Heaven](docs/screenshots/heaven.png) | ![Heaven with the pearly gate open](docs/screenshots/heaven-gate-open.png) |
 
 ## How to play
+
+### Inferno
 
 ![How to play](docs/screenshots/guide.png)
 

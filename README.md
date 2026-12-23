@@ -26,6 +26,14 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 |---|---|
 | ![Heaven](docs/screenshots/heaven.png) | ![Heaven with the pearly gate open](docs/screenshots/heaven-gate-open.png) |
 
+| Canada | Canada, goal! |
+|---|---|
+| ![Canada](docs/screenshots/canada.png) | ![Canada, a goal in the open net](docs/screenshots/canada-goal.png) |
+
+| Cyberpunk | Cyberpunk, System Overload |
+|---|---|
+| ![Cyberpunk](docs/screenshots/cyberpunk.png) | ![Cyberpunk during System Overload multiball](docs/screenshots/system-overload.png) |
+
 ## How to play
 
 ### Inferno

@@ -153,7 +153,9 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "canada")) { /* stills of Canada: host canada OUTDIR */
         dir = argv[2], board = CANADA;
         game_init(0, 21);
-        run(60, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0), key(KEY_PREV, 1), key(KEY_PREV, 0), run(25, 0), shot("sel2", 0);
+        run(60, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0);
+        for (; game_select_id() != CANADA; run(25, 0)) key(KEY_PREV, 1), key(KEY_PREV, 0);
+        shot("sel2", 0);
         key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(10, 0), shot("ready", 0), shot("shapes", 1);
         for (int i = 0; i < 6; ++i) { run(120, 1); char n[16]; snprintf(n, sizeof n, "play%d", i); shot(n, 0); }
         game_cheat(9, 63), run(10, 1), shot("spelled", 0);

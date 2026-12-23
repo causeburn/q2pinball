@@ -51,4 +51,7 @@ save('BonusTick.wav', tone(1320, .06, .02, 'sq') * .6)
 save('TiltWarning.wav', mix(tone(220, .25, .12, 'sq') * .5, at(tone(220, .25, .12, 'sq') * .5, .3)))
 save('Tilt.wav', mix(tone(110, 1.0, .5, 'sq') * .6, tone(116, 1.0, .5, 'sq') * .4))
 save('GameOver.wav', chime([392, 330, 262, 196], .28, .5, 'sq') * .6)
+# the first four notes of O Canada (Calixa Lavallee, 1880: public domain), a two-voice chiptune
+OC = ((440.0, .55), (523.25, .42), (523.25, .14), (349.23, .85))
+save('OCanada.wav', mix(*[at(tone(f, d + .12, d * .9, 'sq') * .5 + tone(f / 2, d + .12, d * .8) * .5 + tone(f * 1.003, d + .12, d * .7, 'sq') * .25, sum(q[1] for q in OC[:i])) for i, (f, d) in enumerate(OC)]))
 print('ok')

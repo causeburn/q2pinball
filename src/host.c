@@ -33,7 +33,12 @@ static void run(int n, int bot) {
     }
 }
 static void key(int code, int down);
-static void begin(void) { key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(15, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0); }
+static int board; /* env BOARD: the one begin() picks */
+static void begin(void) {
+    key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(15, 0);
+    for (int i = 0; i < board; ++i) key(KEY_NEXT, 1), key(KEY_NEXT, 0);
+    key(KEY_PLAY, 1), key(KEY_PLAY, 0);
+}
 static void key(int code, int down) {
     char m[16];
     snprintf(m, sizeof m, "k %c %d", down ? 'd' : 'u', code);
@@ -42,12 +47,13 @@ static void key(int code, int down) {
 
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "shots";
+    if (getenv("BOARD")) board = atoi(getenv("BOARD"));
     if (!strcmp(mode, "stats")) {
         int games = argc > 2 ? atoi(argv[2]) : 20;
         double total_s = 0, total_pts = 0, gate_s = 0;
         int gates = 0;
         for (int k = 0; k < games; ++k) {
-            game_init(0, 1000 + k);
+            game_init(0, 1000 + k + (argc > 3 ? atoi(argv[3]) : 0));
             run(40, 0);
             begin();
             int frames = 0, seen_gate = 0;
@@ -56,6 +62,10 @@ int main(int argc, char **argv) {
                 game_step();
                 ++frames;
                 if (!seen_gate && game_score() >= 100000) seen_gate = 1, gate_s += game_play_seconds(), ++gates;
+            }
+            if (frames == 60 * 60 * 40) {
+                float b[4];
+                for (int i = 0; i < 4; ++i) for (int j = 0; j < 3 && game_ball(i, b); ++j) printf("STUCK? ball %d at %.1f %.1f, going %.0f %.0f\n", i, b[0], b[1], b[2], b[3]), run(20, 1);
             }
             printf("game %2d: %7u points in %5.0f s of play (%.0f a minute)%s\n", k, game_score(), game_play_seconds(),
                    game_score() / (game_play_seconds() / 60), seen_gate ? ", reached the gate" : "");
@@ -99,16 +109,24 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(mode, "sound")) {
         static short buf[2 * 48000];
-        FILE *mf = fopen("build/music.raw", "rb");
+        FILE *mf = fopen(board == CYBER ? "build/music4.raw" : board == CANADA ? "build/music3.raw" : board ? "build/music2.raw" : "build/music.raw", "rb");
         static short music[2 * 24000 * 40];
         int n = mf ? (int)fread(music, 4, 24000 * 40, mf) : 0;
         if (mf) fclose(mf);
-        game_set_music(0, music, n);
+        game_set_music(board, music, n);
         game_init(0, 5);
         FILE *o = fopen(argc > 2 ? argv[2] : "build/sound.raw", "wb");
-        for (int s = 0; s < 12; ++s) {
+        for (int s = 0; s < 40; ++s) {
             if (s == 1) begin();
-            for (int f = 0; f < 60; ++f) game_bot(), game_step();
+            if (s == 14 && board == CANADA) game_cheat(9, 63);
+            if (s == 24 && board == CANADA) game_cheat(3, 1);
+            if (s == 30 && board == CANADA) game_cheat(3, 600), game_cheat(1, 179 << 16 | 60);
+            if (board == CYBER) {
+                if (s == 12) game_cheat(9, 15), game_cheat(13, 0);
+                if (s == 28) game_cheat(3, 1);
+                if (s == 34) game_cheat(3, 600), game_cheat(1, 128 << 16 | 60);
+            }
+            for (int f = 0; f < 60; ++f) { if (s) game_bot(); game_step(); }
             game_mix(buf, 48000);
             fwrite(buf, 4, 48000, o);
         }
@@ -121,11 +139,55 @@ int main(int argc, char **argv) {
         run(60, 0), shot("title", 0);
         key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0), shot("sel0", 0);
         key(KEY_NEXT, 1), key(KEY_NEXT, 0), run(5, 0), shot("sel1", 0);
+        for (int i = 0; i < 3; ++i) { char n[16]; key(KEY_NEXT, 1), key(KEY_NEXT, 0), run(5, 0), snprintf(n, sizeof n, "slide%d", i), shot(n, 0), run(20, 0), snprintf(n, sizeof n, "sel%d", i + 2), shot(n, 0); }
+        key(KEY_PREV, 1), key(KEY_PREV, 0), run(5, 0), shot("slideback", 0), run(20, 0), shot("selback", 0);
+        key(KEY_NEXT, 1), key(KEY_NEXT, 0), run(20, 0);
+        while (game_select_id() != HEAVEN) key(KEY_NEXT, 1), key(KEY_NEXT, 0);
         key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(10, 0), shot("ready", 0), shot("shapes", 1);
         game_cheat(0, 62000), run(400, 1), shot("play", 0);
         game_cheat(3, 24 * 60), run(20, 1), shot("open", 0);
         game_cheat(4, 90), run(2, 0), shot("sad", 0);
         game_cheat(2, 2), run(120, 0), shot("over", 0);
+        return 0;
+    }
+    if (!strcmp(mode, "canada")) { /* stills of Canada: host canada OUTDIR */
+        dir = argv[2], board = CANADA;
+        game_init(0, 21);
+        run(60, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0);
+        for (; game_select_id() != CANADA; run(25, 0)) key(KEY_PREV, 1), key(KEY_PREV, 0);
+        shot("sel2", 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(10, 0), shot("ready", 0), shot("shapes", 1);
+        for (int i = 0; i < 6; ++i) { run(120, 1); char n[16]; snprintf(n, sizeof n, "play%d", i); shot(n, 0); }
+        game_cheat(9, 63), run(10, 1), shot("spelled", 0);
+        game_cheat(1, 108 << 16 | 119), run(22, 0), shot("barrel1", 0), run(24, 0), shot("barrel2", 0), run(40, 1), shot("multi", 0);
+        game_cheat(10, 230), run(1, 1), shot("hats", 0);
+        game_cheat(3, 24 * 60), run(20, 1), shot("open", 0), run(60, 1), shot("open2", 0);
+        game_cheat(1, 179 << 16 | 60), run(26, 0), shot("goal1", 0), run(20, 0), shot("goal2", 0);
+        board = CANADA, game_init(0, 22), run(60, 0), begin(), run(200, 1), game_cheat(11, 0), run(30, 0), shot("penalty", 0);
+        run(200, 0);
+        for (int i = 0; i < 600 && game_ball(0, (float[4]){ 0 }); ++i) run(1, 0);
+        run(20, 0), shot("sorry", 0);
+        return 0;
+    }
+    if (!strcmp(mode, "cyber")) { /* stills of Cyberpunk: host cyber OUTDIR */
+        dir = argv[2];
+        char n[16];
+        game_init(0, 21);
+        run(60, 0), key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(20, 0), key(KEY_PREV, 1), key(KEY_PREV, 0), run(25, 0), shot("sel", 0);
+        key(KEY_PLAY, 1), key(KEY_PLAY, 0), run(10, 0), shot("ready", 0), shot("shapes", 1);
+        for (int i = 0; i < 6; ++i) { run(120, 1); snprintf(n, sizeof n, "play%d", i); shot(n, 0); }
+        game_cheat(9, 7), run(10, 1), shot("hac", 0);
+        game_cheat(9, 15), run(10, 1), shot("spelled", 0);
+        game_cheat(13, 0), run(20, 0), shot("over0", 0);
+        for (int i = 0; i < 6; ++i) { run(36, 1); snprintf(n, sizeof n, "over%d", i + 1); shot(n, 0); }
+        game_init(0, 23), game_cheat(8, CYBER), run(300, 1), game_cheat(12, 0), run(20, 1), shot("clock", 0);
+        game_cheat(3, 24 * 60), run(20, 1), shot("open", 0), run(60, 1), shot("open2", 0);
+        game_cheat(3, 1), run(20, 0), shot("denied", 0);
+        game_cheat(3, 600), game_cheat(1, 128 << 16 | 60), run(30, 0), shot("granted", 0);
+        game_init(0, 22), game_cheat(8, CYBER), run(200, 1), game_cheat(11, 0), run(6, 0), shot("crash0", 0), run(12, 0), shot("crash1", 0), run(70, 0), shot("crash2", 0);
+        game_init(0, 25), game_cheat(8, CYBER), run(400, 1);
+        game_cheat(1, 179 << 16 | 325), run(700, 0), game_cheat(1, 179 << 16 | 325);
+        for (int i = 0; i < 4; ++i) { run(24, 0); snprintf(n, sizeof n, "lost%d", i); shot(n, 0); }
         return 0;
     }
     if (!strcmp(mode, "readme")) { /* the README's screenshots: host readme OUTDIR */

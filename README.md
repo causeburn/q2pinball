@@ -2,7 +2,7 @@
 
 # Q2 Pinball
 
-A pinball game for the **Shanling Q2** running **Q2 Pod**. Two boards: **Inferno** and **Heaven**.
+A pinball game for the **Shanling Q2** running **Q2 Pod**. Four boards: **Inferno**, **Heaven**, **Canada** and **Cyberpunk**.
 
 ## The goal
 
@@ -10,7 +10,7 @@ You're trapped in hell. **Unlock the gate and escape.**
 
 Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
 
-Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. You can also start on either board from the board select screen.
+Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. Through it is **Canada**: another 100,000 pulls the goalie, and you have 30 seconds to score. Then comes **Cyberpunk**, where the way out is a data portal. You can also start on any board from the board select screen.
 
 ## Screenshots
 
@@ -25,6 +25,14 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 | Heaven | Heaven, gate open |
 |---|---|
 | ![Heaven](docs/screenshots/heaven.png) | ![Heaven with the pearly gate open](docs/screenshots/heaven-gate-open.png) |
+
+| Canada | Canada, goal! |
+|---|---|
+| ![Canada](docs/screenshots/canada.png) | ![Canada, a goal in the open net](docs/screenshots/canada-goal.png) |
+
+| Cyberpunk | Cyberpunk, System Overload |
+|---|---|
+| ![Cyberpunk](docs/screenshots/cyberpunk.png) | ![Cyberpunk during System Overload multiball](docs/screenshots/system-overload.png) |
 
 ## How to play
 
@@ -55,11 +63,34 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 - **Trumpet**: a kick hole on the left. **Dove**: an extra ball when it's lit.
 - **Harp**: plays a note where you hit it.
 
+### Canada
+
+- **The net**: opens every 100,000 points for 30 seconds. Put the ball in for the goal.
+- **Pucks**: hit all six to spell CANADA. Lit letters stay lit from ball to ball.
+- **The falls**: once CANADA is spelled, one ball in the falls sends three over them for multiball. During multiball the falls are the jackpot.
+- **Ice resurfacer**: hit it 3 times in one ball for a hat trick. It leaves the ice while the net is open, and after a hat trick until your next ball.
+- **Loonie**: roll through it to set it spinning. 3 times relights the kickbacks.
+- **Maple syrup**: a kick hole on the left. **Donut**: an extra ball when it's lit.
+- **Beaver**: slaps the ball away with its tail.
+- Too many nudges is a PENALTY!
+
+### Cyberpunk
+
+- **The portal**: opens every 100,000 points for 30 seconds. ACCESS GRANTED if you make it, ACCESS DENIED if you don't.
+- **Glass ramp**: shoot it from below for points. It runs over the rest of the table, straight up to the portal.
+- **HACK**: hit the four keys under the mainframe. Lit letters stay lit from ball to ball.
+- **Mainframe**: once HACK is spelled, one ball in its slot starts System Overload: 3 balls, and the whole screen goes psychedelic until only one is left. During it the slot is the jackpot.
+- **Cube**: 3 hits in one ball is an OVERCLOCK for 5,000 points. Every 3 hits relight the kickbacks.
+- **Data port**: a kick hole on the left. **Power cell**: an extra ball when it's lit.
+- Too many nudges is a SYSTEM CRASH!
+
+**Multiball**, on every board: everything scores 1.5x until only one ball is left.
+
 ## Controls
 
 - **Prev / Next**: left / right flipper
 - **Play/Pause**: hold to pull the plunger back, release to fire (longer hold, harder shot). Also starts a game.
-- **Board select**: Prev / Next to choose, Play or Centre to start, tap Return to go back.
+- **Board select**: Prev / Next to choose (two boards show at a time, keep going to see the rest), Play or Centre to start, tap Return to go back.
 - **Centre**: nudge the table. More than 3 nudges in 10 seconds is a TILT.
 - **Tap Return**: pause. The wheel changes the volume on the pause screen. Tap Return or press Play to resume.
 - **Wheel**: volume (only while paused), and letters when entering initials

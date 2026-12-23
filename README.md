@@ -22,10 +22,6 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 |---|---|---|
 | ![Inferno](docs/screenshots/playing.png) | ![Inferno with the gate open](docs/screenshots/gate-open.png) | ![Thanks for playing](docs/screenshots/thanks.png) |
 
-| Heaven | Heaven, gate open |
-|---|---|
-| ![Heaven](docs/screenshots/heaven.png) | ![Heaven with the pearly gate open](docs/screenshots/heaven-gate-open.png) |
-
 | Canada | Canada, goal! |
 |---|---|
 | ![Canada](docs/screenshots/canada.png) | ![Canada, a goal in the open net](docs/screenshots/canada-goal.png) |
@@ -36,27 +32,28 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 
 ## How to play
 
+These work the same on every board:
+
+- **Score 100,000 points** to open the gate at the top of the table. You have **30 seconds** to get the ball through it. Miss, and it closes until you score another 100,000.
+- **Get through the gate** to move on to the next board, with your score and balls carried over: Inferno, Heaven, Canada, then Cyberpunk. Get out of Cyberpunk and you've beaten the game.
+- **You have 3 balls.** Every board has a hole that gives you an extra ball when it's lit.
+- **Multiball**: each board has its own way to start it. Everything scores 1.5x until only one ball is left.
+- **Combos**: hit one shot right after another for bonus points.
+- **Kickbacks**: when lit, they save a ball from draining down the side lanes. Each board has a target that relights them after 3 hits.
+- **Don't tilt**: nudge the table more than 3 times in 10 seconds and you lose the ball.
+
 ### Inferno
 
-![How to play](docs/screenshots/guide.png)
-
-1. **Score**: reach 100,000 to unlock the gate.
-2. **Locks**: balls locked in the skull. 3 locks start multiball.
-3. **Tilt**: nudge too much (more than 3 times in 10 seconds) and you lose the ball.
-4. **Gate**: shows when the gate is open and how many seconds you have left.
-5. **Balls**: the ball you're on and how many are left.
-6. **The gate**: your way out of hell. Get the ball in while it's open.
-7. **Skull**: hit its face 3 times to open its jaw, then shoot the ball in to lock it. While the gate is open, the skull sinks into the floor to clear your path.
-8. **3X and 5X cups**: your next shot scores triple or five times.
-9. **Extra ball hole**: awards an extra ball when it's lit.
-10. **Kickbacks**: save a ball from draining down the side lanes.
-11. **Flippers**
-12. **Plunger**: hold Play/Pause to pull it back, let go to fire.
-13. **Skull drop target**: knock it down for points. It pops back up a few seconds later.
+- **The gate**: your way out of hell.
+- **Skull**: hit its face 3 times to open its jaw, then shoot the ball in to lock it. 3 locks start multiball. While the gate is open, the skull sinks into the floor to clear your path.
+- **3X and 5X cups**: your next shot scores triple or five times.
+- **Skull drop target**: knock it down for points. It pops back up a few seconds later.
+- **Star**: 3 hits relight the kickbacks.
 
 ### Heaven
 
-- **Stairway**: a step lights up for every bit closer you get to the gate. Shoot the ball up it for big points, and through the pearly gate when it's open.
+- **The pearly gate**: at the top of the stairway.
+- **Stairway**: a step lights up for every bit closer you get to the gate. Shoot the ball up it for big points, and through the gate when it's open.
 - **Seraph**: hit it from below 3 times, then shoot it again to lock the ball. 3 locks start multiball.
 - **Stained glass**: knock down all three to raise your bonus multiplier.
 - **Sun**: 3 hits relight the kickbacks.
@@ -65,7 +62,7 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 
 ### Canada
 
-- **The net**: opens every 100,000 points for 30 seconds. Put the ball in for the goal.
+- **The net**: this is the gate. Put the ball in for the goal.
 - **Pucks**: hit all six to spell CANADA. Lit letters stay lit from ball to ball.
 - **The falls**: once CANADA is spelled, one ball in the falls sends three over them for multiball. During multiball the falls are the jackpot.
 - **Ice resurfacer**: hit it 3 times in one ball for a hat trick. It leaves the ice while the net is open, and after a hat trick until your next ball.
@@ -76,15 +73,13 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 
 ### Cyberpunk
 
-- **The portal**: opens every 100,000 points for 30 seconds. ACCESS GRANTED if you make it, ACCESS DENIED if you don't.
+- **The portal**: this is the gate. ACCESS GRANTED if you make it, ACCESS DENIED if you don't.
 - **Glass ramp**: shoot it from below for points. It runs over the rest of the table, straight up to the portal.
 - **HACK**: hit the four keys under the mainframe. Lit letters stay lit from ball to ball.
 - **Mainframe**: once HACK is spelled, one ball in its slot starts System Overload: 3 balls, and the whole screen goes psychedelic until only one is left. During it the slot is the jackpot.
 - **Cube**: 3 hits in one ball is an OVERCLOCK for 5,000 points. Every 3 hits relight the kickbacks.
 - **Data port**: a kick hole on the left. **Power cell**: an extra ball when it's lit.
 - Too many nudges is a SYSTEM CRASH!
-
-**Multiball**, on every board: everything scores 1.5x until only one ball is left.
 
 ## Controls
 

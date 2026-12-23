@@ -2,7 +2,7 @@
 
 # Q2 Pinball
 
-A pinball game for the **Shanling Q2** running **Q2 Pod**. Three boards: **Inferno**, **Heaven** and **Canada**.
+A pinball game for the **Shanling Q2** running **Q2 Pod**. Four boards: **Inferno**, **Heaven**, **Canada** and **Cyberpunk**.
 
 ## The goal
 
@@ -10,7 +10,7 @@ You're trapped in hell. **Unlock the gate and escape.**
 
 Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
 
-Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. Through it is **Canada**: another 100,000 pulls the goalie, and you have 30 seconds to score. You can also start on any board from the board select screen.
+Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. Through it is **Canada**: another 100,000 pulls the goalie, and you have 30 seconds to score. Then comes **Cyberpunk**, where the way out is a data portal. You can also start on any board from the board select screen.
 
 ## Screenshots
 
@@ -65,6 +65,16 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 - **Maple syrup**: a kick hole on the left. **Donut**: an extra ball when it's lit.
 - **Beaver**: slaps the ball away with its tail.
 - Too many nudges is a PENALTY!
+
+### Cyberpunk
+
+- **The portal**: opens every 100,000 points for 30 seconds. ACCESS GRANTED if you make it, ACCESS DENIED if you don't.
+- **Glass ramp**: shoot it from below for points. It runs over the rest of the table, straight up to the portal.
+- **HACK**: hit the four keys under the mainframe. Lit letters stay lit from ball to ball.
+- **Mainframe**: once HACK is spelled, one ball in its slot starts System Overload: 3 balls, and the whole screen goes psychedelic until only one is left. During it the slot is the jackpot.
+- **Cube**: 3 hits in one ball is an OVERCLOCK for 5,000 points. Every 3 hits relight the kickbacks.
+- **Data port**: a kick hole on the left. **Power cell**: an extra ball when it's lit.
+- Too many nudges is a SYSTEM CRASH!
 
 **Multiball**, on every board: everything scores 1.5x until only one ball is left.
 

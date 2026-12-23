@@ -67,7 +67,8 @@ for i, t in enumerate(("WANT TO MAKE A BOARD OR", "SEE SOMETHING CHANGED?", "ADD
 T(ns, "CAUSEBURN GITHUB!", 187, 236, CYAN, 20, 0.8)
 save('thanks_big.png', finish(ns, ns['gfx'].img))
 
-BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)), ('CANADA', 'CL_closed.npy', (255, 92, 88)))
+BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)), ('CANADA', 'CL_closed.npy', (255, 92, 88)),
+          ('CYBERPUNK', 'YL_closed.npy', (60, 226, 255)))
 # the board select's background, and a card for each board, lit (chosen) and dim, that the game slides over it
 ns = tunnel(); g = ns['gfx']; g.img *= .5
 T(ns, "SELECT A BOARD", 187, 14, YELLOW, 28, 1.0)

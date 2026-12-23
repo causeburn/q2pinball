@@ -183,6 +183,26 @@ for k in range(6):
     for j, a in enumerate((-.4, 0, .4)): spr('hat%02d' % (k * 3 + j), 100, 100, lambda: cs['hat_at'](100, 100, k, a))
 for k in range(3): spr('banner%d' % k, 0, 0, lambda: cs['banner'](k))
 
+# ---- Cyberpunk's flippers, plunger cap, glass ramp (a chevron lit at a time, or all), robot girl, speech bubble, banners,
+# and the ball as it is drawn over System Overload's colours
+ys_ = {'__file__': os.path.join(HERE, 'cyber.py')}
+ysrc = open(ys_['__file__']).read()
+exec(ysrc[:ysrc.index('# ------------------------------------------------------------------ side walls')], ys_)
+ys_.update(pmask=np.ones((H, W, 1), np.float32), _F={})
+for node in ast.parse(ysrc).body:
+    if isinstance(node, ast.FunctionDef): exec(ast.get_source_segment(ysrc, node), ys_)
+for side in (0, 1):
+    for k in range(NF):
+        t = A_UP + (A_DN - A_UP) * k / (NF - 1)
+        px = PIV[0] if side == 0 else 2 * 179 - PIV[0]; sx = 1 if side == 0 else -1
+        spr('yflip%d_%02d' % (side, k), 0, 0, lambda: ys_['flipper'](px, PIV[1], px + sx * L * math.cos(t), PIV[1] + L * math.sin(t), ys_['CY'] if side == 0 else ys_['MG']))
+spr('ypcap', 0, 0, ys_['plunger'])
+for k in range(6): spr('ramp%d' % k, 0, 0, lambda: ys_['ramp'](k))
+spr('girl', 0, 0, ys_['girl'])
+spr('lost', 0, 0, lambda: ys_['bubble'](['CONNECTION', 'LOST'], 189, 191, 270, 232, (199, 252)))
+for k in range(4): spr('ybanner%d' % k, 0, 0, lambda: ys_['banner'](k))
+spr('yball', 40, 40, lambda: ys_['ball_over'](40, 40))
+
 # ---- text styles: one sprite per glyph (shadow and glow included), in the HUD's condensed font
 from PIL import ImageDraw, ImageFont
 FD = os.path.join(HERE, 'fonts')

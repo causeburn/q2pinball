@@ -6,11 +6,11 @@ A pinball game for the **Shanling Q2** running **Q2 Pod**. Four boards: **Infern
 
 ## The goal
 
-You're trapped in hell. **Unlock the gate and escape.**
+**Open the gate and get out.**
 
-Score **100,000 points** and the gate at the top of the table unlocks for **30 seconds**. Shoot the ball through it before it slams shut and you escape hell. Miss, and it locks again until you score another 100,000. You have 3 balls.
+Every board has a gate at the top of the table. Score **100,000 points** and it opens for **30 seconds**. Shoot the ball through before time runs out and you move on to the next board, with your score and balls carried over. Miss, and it closes until you score another 100,000.
 
-Escape hell and you land in **Heaven**, with your score and balls carried over. Score another 100,000 there and the pearly gate opens for 30 seconds. Through it is **Canada**: another 100,000 pulls the goalie, and you have 30 seconds to score. Then comes **Cyberpunk**, where the way out is a data portal. You can also start on any board from the board select screen.
+You have **3 balls**. Make it through every board to beat the game, or pick any board from the board select screen and start there.
 
 ## Screenshots
 
@@ -30,9 +30,8 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 
 These work the same on every board:
 
-- **Score 100,000 points** to open the gate at the top of the table. You have **30 seconds** to get the ball through it. Miss, and it closes until you score another 100,000.
-- **Get through the gate** to move on to the next board, with your score and balls carried over: Inferno, Heaven, Canada, then Cyberpunk. Get out of Cyberpunk and you've beaten the game.
-- **You have 3 balls.** Every board has a hole that gives you an extra ball when it's lit.
+- **Main goal**: score 100,000, then get through the gate. The boards go Inferno, Heaven, Canada, then Cyberpunk.
+- **Extra ball**: every board has a hole that gives you one when it's lit.
 - **Multiball**: each board has its own way to start it. Everything scores 1.5x until only one ball is left.
 - **Combos**: hit one shot right after another for bonus points.
 - **Kickbacks**: when lit, they save a ball from draining down the side lanes. Each board has a target that relights them after 3 hits.

@@ -18,9 +18,13 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 |---|---|---|
 | ![Title screen](docs/screenshots/title.png) | ![Board select](docs/screenshots/board-select.png) | ![Game over](docs/screenshots/game-over.png) |
 
-| Inferno | Inferno, gate open | You made it! |
-|---|---|---|
-| ![Inferno](docs/screenshots/playing.png) | ![Inferno with the gate open](docs/screenshots/gate-open.png) | ![Thanks for playing](docs/screenshots/thanks.png) |
+| Inferno | Heaven |
+|---|---|
+| ![Inferno](docs/screenshots/playing.png) | ![Heaven](docs/screenshots/heaven.png) |
+
+| Canada | Cyberpunk |
+|---|---|
+| ![Canada](docs/screenshots/canada.png) | ![Cyberpunk](docs/screenshots/cyberpunk.png) |
 
 ## How to play
 

@@ -270,6 +270,7 @@ static void build_heaven(void) {
 #define FALLS_Y 119.f
 #define NET_Y 71.f
 #define LOONIE_Y 215.f
+#define SPIN_SLOW 0.14f /* the loonie's idle turn: pictures a frame, of 12 a turn */
 #define ICER_Y 150.f
 #define ICER_X0 152.f /* it turns round at these */
 #define ICER_X1 202.f
@@ -284,11 +285,11 @@ static void build_canada(void) {
     static const float net[] = { 159, 71, 159, 33, 179, 19.5f, 199, 33, 199, 71 };
     poly(net, 5, 0, 1, K_GATE, 0);
     seg(159, NET_Y, 199, NET_Y, 1, K_DOOR, 0);
-    /* three maple leaves, the loonie */
+    /* three maple leaves */
     circ(233, 54, 14, K_BUMPER, B_SNAKE);
     circ(221, 98, 13.2f, K_BUMPER, B_TEAL);
     circ(254, 88, 12.4f, K_BUMPER, B_PYRAMID);
-    circ(179, LOONIE_Y, 8, K_BUMPER, B_STAR);
+    /* the loonie is no obstacle: loonie_hit() */
     static const float dam[] = { 278, 116, 268, 123, 255, 141, 253, 147, 258, 158, 278, 172 };
     poly(dam, 6, 0, 1, K_DAM, 0);
     /* C A N and A D A: two banks of pucks, each puck's stretch ends half way to the next */
@@ -385,12 +386,14 @@ static struct {
     int state, t;          /* state, frames in it */
     int ret_down, ret_t, centre_down, quit;
     int board, sel;        /* the board in play, the one lit on the select screen */
+    int view, slide, slide_dir; /* the select screen's left-hand board; frames left of its slide, and which way */
     int glass[3], glass_t; /* Heaven's stained glass: down; frames until all three come back */
     int stairs, harp_t;    /* steps lit (0..STEPS), frames the harp's strings shake */
     /* Canada */
     int puck[PUCKS];       /* the letters lit: they stay from ball to ball until a multiball ends */
     int barrel_t;          /* frames since the barrels started over the falls, 0: none */
-    float icer_x, goalie, spin; /* the resurfacer's place, the goalie's reach, the loonie's turn */
+    float icer_x, goalie, spin, spin_v; /* the resurfacer's place, the goalie's reach, the loonie's turn and its speed */
+    int icer_gone;         /* off until the next ball, after a hat trick */
     int icer_dir, icer_turn, icer_hits, icer_cool; /* hits this ball: three are a hat trick */
     int hats_t, tail_t, penalty_t, duck_t; /* frames left: hats falling, the beaver's tail, PENALTY!, the music held low */
     int paused;
@@ -491,6 +494,7 @@ static void open_gate(void);
 static void award(unsigned pts, float x, float y) {
     if (g.tilted || g.state != ST_PLAY) return;
     pts *= POINTS;
+    if (g.multiball) pts += pts / 2; /* 1.5 times until only one ball is left */
 #ifdef HOST
     { extern void host_award(unsigned); host_award(pts); }
 #endif
@@ -594,6 +598,7 @@ static void start_board(int board) {
     g.esmile_t = 0, g.star_hits = 0, g.cup_flash = 0;
     for (int i = 0; i < PUCKS; ++i) g.puck[i] = 0;
     g.barrel_t = g.hats_t = g.tail_t = g.penalty_t = g.duck_t = 0;
+    g.spin_v = SPIN_SLOW, g.icer_gone = 0;
     g.icer_x = CX, g.icer_dir = 1, g.icer_turn = g.icer_hits = g.icer_cool = 0, g.goalie = 0;
     music_rate = 65536;
     static const int INTRO[BOARDS] = { SND_SOUL, SND_HEAVEN_INTRO, SND_CANADA_INTRO };
@@ -616,7 +621,7 @@ static void next_ball(void) {
     for (int i = 0; i < 3; ++i) g.blane[i] = 0;
     g.f[0].glow = g.f[1].glow = 0;
     g.kick[0] = 1;
-    g.icer_hits = 0, g.penalty_t = 0;
+    g.icer_hits = 0, g.icer_gone = 0, g.penalty_t = 0;
     serve(0);
 }
 /* the multiball is over: Canada's letters start again */
@@ -656,6 +661,25 @@ static void store_initials(void) {
 
 /* ---------------------------------------------------------------- hits */
 static const int CANADA_COL[BUMPERS] = { 0xff5050, 0xff9040, 0xffd040, 0xffd860 };
+/* three hits on the star, the sun or the loonie relight the kickbacks */
+static void star_hit(float x, float y) {
+    if (++g.star_hits < 3) return;
+    g.star_hits = 0;
+    if (g.kick[0] && g.kick[1]) return;
+    g.kick[0] = g.kick[1] = 1;
+    award(250, x, y - 10);
+    callout("KICK", 11, "BACKS LIT", 6, 90);
+}
+/* the ball rolls through the loonie and sets it spinning */
+static void loonie_hit(const ball_t *b) {
+    g.spin_v = clampf(g.spin_v + 0.9f, 0, 1.1f);
+    g.hit_flash[B_STAR] = 10;
+    sfx(SND_STARROLLOVER, 210, b->x);
+    spark_burst(CX, LOONIE_Y, 8, 0xffd860);
+    award(50, b->x, b->y);
+    g.bonus += 3;
+    star_hit(b->x, b->y);
+}
 static float hit_ny; /* the last contact's normal, y: > 0 below the thing hit */
 static void hit(int kind, int id, float impact, ball_t *b) {
     float x = b->x, y = b->y;
@@ -668,14 +692,7 @@ static void hit(int kind, int id, float impact, ball_t *b) {
         spark_burst(x, y, 10, g.board == CANADA ? CANADA_COL[id] : g.board == HEAVEN ? 0xffe090 : id == B_TEAL ? 0x40c0ff : 0xff8020);
         award(15, x, y);
         g.bonus += 3;
-        if (id == B_STAR && ++g.star_hits >= 3) { /* three hits on the star relight the kickbacks */
-            g.star_hits = 0;
-            if (!g.kick[0] || !g.kick[1]) {
-                g.kick[0] = g.kick[1] = 1;
-                award(250, x, y - 10);
-                callout("KICK", 11, "BACKS LIT", 6, 90);
-            }
-        }
+        if (id == B_STAR) star_hit(x, y);
         break;
     case K_SLING:
         if (g.sling_cool[id]) break;
@@ -712,7 +729,7 @@ static void hit(int kind, int id, float impact, ball_t *b) {
             ++g.jackpots;
             g.jackpot_t = 600; /* relit after 10 s */
             sfx(SND_JACKPOT, 256, x);
-            callout("JACKPOT", 9, "5,000", 7, 120);
+            callout("JACKPOT", 9, "7,500", 7, 120);
             flash(8, 160), shake(18);
             award(2500, x, y);
             shot(x, y);
@@ -973,7 +990,7 @@ static void falls_scored(ball_t *b) {
         ++g.jackpots;
         g.jackpot_t = 600; /* relit after 10 s */
         sfx(SND_JACKPOT, 256, FALLS_X);
-        callout("JACKPOT", 9, "5,000", 7, 120);
+        callout("JACKPOT", 9, "7,500", 7, 120);
         flash(8, 160), shake(18);
         award(2500, FALLS_X, FALLS_Y);
     } else if (spelled()) {
@@ -987,12 +1004,13 @@ static void falls_scored(ball_t *b) {
         award_shot(750, FALLS_X, FALLS_Y);
     } else award_shot(200, FALLS_X, FALLS_Y);
 }
-/* the ice resurfacer: a solid block with a sloping top that drives to and fro, and leaves while the net is open */
+/* the ice resurfacer: a solid block with a sloping top that drives to and fro, and leaves while the net
+ * is open, and after a hat trick until the next ball */
 static int icer_solid(void) { return g.icer_x > 120; }
 static void icer_move(void) {
     if (g.icer_cool) --g.icer_cool;
     if (g.icer_turn) { if (--g.icer_turn == 0) g.icer_dir = -g.icer_dir; return; }
-    if (g.gate_open) { /* off to the left */
+    if (g.gate_open || g.icer_gone) { /* off to the left */
         if (g.icer_x <= ICER_OFF) { g.icer_dir = 1; return; }
         if (g.icer_dir > 0) { g.icer_turn = 16; return; }
         g.icer_x -= 1.2f;
@@ -1028,7 +1046,7 @@ static void icer_collide(ball_t *b) {
         award_shot(1500, b->x, b->y);
         callout("HAT", 7, "TRICK!", 7, 150);
         sfx(SND_SPECIALTARGET, 256, b->x);
-        g.hats_t = 270;
+        g.hats_t = 270, g.icer_gone = 1;
         flash(6, 120), shake(10);
     } else {
         award_shot(100, b->x, b->y);
@@ -1105,7 +1123,7 @@ static void trigger(int t, ball_t *b) {
         g.special_lit = 0;
         sfx(SND_SPECIALTARGET, 240, x);
         award_shot(750, x, y);
-        callout("SPECIAL", 9, "1,500", 7, 90);
+        callout("SPECIAL", 9, g.multiball ? "2,250" : "1,500", 7, 90);
         shot(x, y);
         flash(6, 120);
         spark_burst(x, y, 16, 0xff3020);
@@ -1182,6 +1200,12 @@ static int ball_substep(ball_t *b) {
             hole_scored(b, h);
             return 0;
         }
+    }
+    if (g.board == CANADA) {
+        float dx = b->x - CX, dy = b->y - LOONIE_Y;
+        int in = dx * dx + dy * dy < 11 * 11;
+        if (in && !(b->inside >> TRIGS & 1) && !g.tilted) loonie_hit(b);
+        b->inside = in ? b->inside | 1u << TRIGS : b->inside & ~(1u << TRIGS);
     }
     if (g.board == CANADA && !b->nocap) {
         float dx = (b->x - FALLS_X) / 16, dy = (b->y - FALLS_Y) / 8;
@@ -1347,9 +1371,13 @@ static void set_paused(int p) {
     g.flash_t = g.shake_t = 0;
     sfx(SND_ROLLOVER, 160, 187);
 }
+/* two boards show at a time; choosing past either one slides the next in, round and round */
+#define SLIDE 16
 static void select_board(int d) {
+    int right = g.sel != g.view;
     g.sel = (g.sel + d + BOARDS) % BOARDS;
-    sfx(SND_ROLLOVER, 200, 70 + 117 * g.sel);
+    if (right == (d > 0)) g.view = (g.view + d + BOARDS) % BOARDS, g.slide = SLIDE, g.slide_dir = d;
+    sfx(SND_ROLLOVER, 200, g.sel == g.view ? 112 : 263);
 }
 void game_input(const char *m) {
     int down, k = key_code(m, &down);
@@ -1521,6 +1549,11 @@ static void step_play(void) {
     if (g.cup_t > 0) --g.cup_t;
     if (g.jackpot_t > 0) --g.jackpot_t;
     if (g.combo_t > 0 && --g.combo_t == 0) g.combo = 0, g.f[0].glow = g.f[1].glow = g.multiball ? 3 : 0;
+    if (g.multiball && !g.entering && !g.barrel_t && balls_on() == 1) { /* never left on with one ball */
+        int locked = 0;
+        for (int i = 0; i < MAXB; ++i) locked |= g.b[i].on && g.b[i].hidden && g.b[i].where == H_DOME;
+        if (!locked) end_multiball(), g.f[0].glow = g.f[1].glow = 0;
+    }
     if (g.multiball) g.f[0].glow = g.f[1].glow = 4;
     for (int i = 0; i < BUMPERS; ++i) { if (g.bump_cool[i]) --g.bump_cool[i]; if (g.hit_flash[i]) --g.hit_flash[i]; }
     for (int i = 0; i < 2; ++i) { if (g.sling_cool[i]) --g.sling_cool[i]; if (g.sling_flash[i]) --g.sling_flash[i]; }
@@ -1555,7 +1588,7 @@ static void step_play(void) {
         float bx = CX, by = 1000;
         for (int i = 0; i < MAXB; ++i) if (g.b[i].on && !g.b[i].hidden && g.b[i].y < by && g.b[i].x < PL0) by = g.b[i].y, bx = g.b[i].x;
         g.goalie += (clampf((bx - CX) * 0.12f, -7, 7) - g.goalie) * 0.12f; /* the goalie slides across with the ball */
-        g.spin += 0.14f + 0.06f * g.hit_flash[B_STAR];
+        g.spin += g.spin_v, g.spin_v = SPIN_SLOW + (g.spin_v - SPIN_SLOW) * 0.985f;
         if (g.spin >= 12) g.spin -= 12;
         if (g.hats_t) --g.hats_t;
         if (g.tail_t) --g.tail_t;
@@ -1622,6 +1655,7 @@ static void step_play(void) {
     }
 }
 static void step_effects(void) {
+    if (g.slide) --g.slide;
     if (g.pulse > 0) g.pulse -= 1.f / 30;
     if (g.shake_t) --g.shake_t;
     if (g.flash_t) --g.flash_t;
@@ -2004,6 +2038,7 @@ static void draw_hud(void) {
         t[0] = 0, cat_int(t, secs);
         text(2, 334 + dx, 127 + dy, t, 1, 256);
     }
+    if (g.multiball) text(7, 41, 180, "1.5X", 1, (g.frame / 20) % 3 != 2 ? 256 : 170); /* the multiball's score */
     /* callouts in the left panel */
     if (g.callout_t) {
         int a = g.callout_t > 12 ? 256 : g.callout_t * 21;
@@ -2053,6 +2088,20 @@ static void draw_title(void) {
     { char n[16]; fmt_num(n, save.hi[0].score); cat(t, n); }
     text(6, 347, 269, t, 2, 256); /* clear of the rounded corner */
 }
+static void draw_select(void) {
+    static const int CARD[BOARDS][2] = { { S_CARD00, S_CARD01 }, { S_CARD10, S_CARD11 }, { S_CARD20, S_CARD21 } };
+    static const float X[5] = { -170, -80, 112, 263, 455 }; /* the places: two on the screen, one off each side */
+    blit_full(IMG_SEL);
+    float f = (float)g.slide / SLIDE, off = g.slide_dir * f * f; /* fast, then easing in */
+    for (int lit = 0; lit < 2; ++lit) /* the lit card on top */
+        for (int k = -1; k <= 2; ++k) {
+            int b = (g.view + k + BOARDS) % BOARDS, on = b == g.sel && k >= 0 && k < 2;
+            if (on != lit || (!g.slide && (k < 0 || k > 1))) continue;
+            float p = clampf(k + off + 2, 0, 3.99f);
+            int i = (int)p;
+            blit_spr(CARD[b][on], (int)(X[i] + (X[i + 1 < 5 ? i + 1 : 4] - X[i]) * (p - i) + 0.5f), 0, 256, 0);
+        }
+}
 static void draw_pause(void) {
     fill(0, 0, GW, GH, 0, 0, 0, 175);
     text(8, 187, 40, "PAUSED", 1, 256);
@@ -2101,7 +2150,7 @@ const unsigned *game_render(void) {
     switch (g.state) {
     case ST_TITLE: draw_title(); break;
     case ST_PLAY: draw_play(); if (g.paused) draw_pause(); break;
-    case ST_SELECT: { static const int SEL[BOARDS] = { IMG_SEL0, IMG_SEL1, IMG_SEL2 }; blit_full(SEL[g.sel]); break; }
+    case ST_SELECT: draw_select(); break;
     case ST_OVER: draw_over(); break;
     case ST_THANKS: draw_thanks(); break;
     case ST_INITIALS: draw_initials(); break;
@@ -2133,6 +2182,7 @@ const unsigned *game_render(void) {
 
 /* ---------------------------------------------------------------- the test harness's helpers */
 int game_state_id(void) { return g.state; }
+int game_select_id(void) { return g.sel; }
 unsigned game_score(void) { return g.state == ST_PLAY ? g.score : g.final_score; }
 float game_play_seconds(void) { return g.play_s; }
 void game_cheat(int what, int value) {

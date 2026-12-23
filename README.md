@@ -60,17 +60,19 @@ Escape hell and you land in **Heaven**, with your score and balls carried over. 
 - **The net**: opens every 100,000 points for 30 seconds. Put the ball in for the goal.
 - **Pucks**: hit all six to spell CANADA. Lit letters stay lit from ball to ball.
 - **The falls**: once CANADA is spelled, one ball in the falls sends three over them for multiball. During multiball the falls are the jackpot.
-- **Ice resurfacer**: hit it 3 times in one ball for a hat trick. It leaves the ice while the net is open.
-- **Loonie**: 3 hits relight the kickbacks.
+- **Ice resurfacer**: hit it 3 times in one ball for a hat trick. It leaves the ice while the net is open, and after a hat trick until your next ball.
+- **Loonie**: roll through it to set it spinning. 3 times relights the kickbacks.
 - **Maple syrup**: a kick hole on the left. **Donut**: an extra ball when it's lit.
 - **Beaver**: slaps the ball away with its tail.
 - Too many nudges is a PENALTY!
+
+**Multiball**, on every board: everything scores 1.5x until only one ball is left.
 
 ## Controls
 
 - **Prev / Next**: left / right flipper
 - **Play/Pause**: hold to pull the plunger back, release to fire (longer hold, harder shot). Also starts a game.
-- **Board select**: Prev / Next to choose, Play or Centre to start, tap Return to go back.
+- **Board select**: Prev / Next to choose (two boards show at a time, keep going to see the rest), Play or Centre to start, tap Return to go back.
 - **Centre**: nudge the table. More than 3 nudges in 10 seconds is a TILT.
 - **Tap Return**: pause. The wheel changes the volume on the pause screen. Tap Return or press Play to resume.
 - **Wheel**: volume (only while paused), and letters when entering initials

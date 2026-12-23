@@ -31,6 +31,7 @@ void game_mix(short *out, int frames);
 /* the test harness's helpers */
 void game_bot(void);
 int game_state_id(void);
+int game_select_id(void);
 unsigned game_score(void);
 float game_play_seconds(void);
 void game_debug_shapes(void); /* draws the collision shapes over the last render */

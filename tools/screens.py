@@ -1,6 +1,6 @@
 # Full-screen backgrounds for the title, board select, thank-you, game-over and initials screens, with
 # their fixed text; text that changes is drawn by the game.
-# Usage: screens.py OUTDIR -> title/sel0/sel1/sel2/thanks/over/init.npy (the table layers must be in OUTDIR already)
+# Usage: screens.py OUTDIR -> title/sel/thanks/over/init.npy and cards.npz (the table layers must be in OUTDIR already)
 import os, sys, subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -68,23 +68,35 @@ T(ns, "CAUSEBURN GITHUB!", 187, 236, CYAN, 20, 0.8)
 save('thanks_big.png', finish(ns, ns['gfx'].img))
 
 BOARDS = (('INFERNO', 'L_closed.npy', (255, 90, 50)), ('HEAVEN', 'HL_closed.npy', (255, 214, 100)), ('CANADA', 'CL_closed.npy', (255, 92, 88)))
-for sel in range(len(BOARDS)):
-    ns = tunnel(); g = ns['gfx']; SS = ns['SS']; g.img *= .5
-    T(ns, "SELECT A BOARD", 187, 14, YELLOW, 28, 1.0)
-    for i, (name, layer, col) in enumerate(BOARDS):
-        on = i == sel; h = 184 if on else 132
-        t = Image.fromarray(np.load(os.path.join(OUTD, layer))).crop((81, 0, 294, 320)).resize((round(213 * h / 320), h), Image.LANCZOS)
-        cx = (70, 187, 304)[i]; x0, y0 = cx - t.width // 2, 142 - h // 2
-        rr = lambda q, **k: ns['mask'](lambda d, s: d.rounded_rectangle(s(x0 - q, y0 - q, x0 + t.width + q, y0 + h + q), radius=int((h * .16 + q) * SS), **k))
-        if on: ns['add_glow'](rr(3, fill=255), col, 9, .9)
-        a = np.zeros((H, W, 3), np.float32); a[y0:y0 + h, x0:x0 + t.width] = np.asarray(t, np.float32)
-        ns['comp'](rr(0, fill=255), a * (1 if on else .42))
-        ns['comp'](rr(2, outline=255, width=int((3 if on else 1.5) * SS)), col if on else (110, 112, 130))
-        T(ns, name, cx, 246 if on else 218, col if on else (150, 152, 170), 26 if on else 20, 1.0 if on else 0.1)
-    for sg, x in ((-1, 88), (1, 286)):
-        m = ns['poly']([(x + sg * 7, 25), (x - sg * 5, 15), (x - sg * 5, 35)]); ns['comp'](m, CYAN); ns['add_glow'](m, CYAN, 2.5, .8)
-    T(ns, "PREV / NEXT: CHOOSE    PLAY: START", 187, 280, WHITE, 20, 0.3)
-    save('sel%d_big.png' % sel, finish(ns, g.img))
+# the board select's background, and a card for each board, lit (chosen) and dim, that the game slides over it
+ns = tunnel(); g = ns['gfx']; g.img *= .5
+T(ns, "SELECT A BOARD", 187, 14, YELLOW, 28, 1.0)
+for sg, x in ((-1, 26), (1, 349)):
+    m = ns['poly']([(x + sg * 7, 142), (x - sg * 5, 131), (x - sg * 5, 153)]); ns['comp'](m, CYAN); ns['add_glow'](m, CYAN, 2.5, .8)
+T(ns, "PREV / NEXT: CHOOSE    PLAY: START", 187, 280, WHITE, 20, 0.3)
+save('sel_big.png', finish(ns, g.img))
+def card(ns, name, layer, col, on):
+    """drawn round x = 187"""
+    SS = ns['SS']; h = 192 if on else 160
+    t = Image.fromarray(np.load(os.path.join(OUTD, layer))).crop((81, 0, 294, 320)).resize((round(213 * h / 320), h), Image.LANCZOS)
+    x0, y0 = 187 - t.width // 2, 142 - h // 2
+    rr = lambda q, **k: ns['mask'](lambda d, s: d.rounded_rectangle(s(x0 - q, y0 - q, x0 + t.width + q, y0 + h + q), radius=int((h * .16 + q) * SS), **k))
+    if on: ns['add_glow'](rr(3, fill=255), col, 9, .9)
+    a = np.zeros((H, W, 3), np.float32); a[y0:y0 + h, x0:x0 + t.width] = np.asarray(t, np.float32)
+    ns['comp'](rr(0, fill=255), a * (1 if on else .42))
+    ns['comp'](rr(2, outline=255, width=int((3 if on else 1.5) * SS)), col if on else (110, 112, 130))
+    T(ns, name, 187, 246, col if on else (150, 152, 170), 26 if on else 22, 1.0 if on else 0.1)
+cards = {}
+for i, b in enumerate(BOARDS):
+    for on in (0, 1):
+        shots = []                                  # on black and on white: the difference is how much shows through
+        for bg in (0., 255.):
+            ns = tunnel(); ns['gfx'].img = np.full((H, W, 3), bg, np.float32); card(ns, *b, on); shots.append(finish(ns, ns['gfx'].img).astype(np.float32))
+        c, al = shots[0], np.clip(1 - (shots[1] - shots[0]).mean(-1) / shots[1][160, 2].mean(), 0, 1) * 255
+        c[(al < 3) & (c.max(-1) < 3)] = 0; al[al < 3] = 0
+        ys, xs = np.nonzero((al > 0) | (c.max(-1) > 0)); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        cards['card%d%d' % (i, on)] = np.round(np.dstack([c, al])[y0:y1, x0:x1]).astype(np.uint8); cards['card%d%d_xy' % (i, on)] = np.array([x0 - 187, y0], np.int32)
+np.savez(os.path.join(OUTD, 'cards.npz'), **cards)
 
 # ---- initials: skull wall, warm glow
 def warm(ns, seed, cy=100):
